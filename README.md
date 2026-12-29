@@ -1,12 +1,26 @@
-# 🎬 YouTube Ultra Downloader (v4.0 Web + v3.0 Desktop)
+# 🎬 YouTube to MP3 / MP4 & Playlist Installer (v4.0 Web + v3.0 Desktop)
 
 YouTube videolarını və playlistlərini **MP4**, **MP3** və ya **WAV** formatında yükləyən iki variantlı layihə:
-- **v4.0 Web (Node.js + HTML/CSS/JS)** — brauzer üzərindən canlı SSE növbə, axtarış, statistik panel və sıfır xarici dependency (`web/`).
-- **v3.0 Desktop (Python + Tkinter)** — klassik masaüstü tətbiqi (`full_youtube_playlist_installer.py`).
+
+- **v4.0 Web (`web/`)** — **Node.js + HTML/CSS/JS** tam veb tətbiq. Python tələb etmir (standalone `yt-dlp` binary + `ffmpeg` ilə işləyir), **`npm install` lazım deyil**.
+- **v3.0 Desktop (`full_youtube_playlist_installer.py`)** — **Python + Tkinter** klassik masaüstü tətbiqi.
+
+---
 
 ## 🌐 v4.0 Web Tətbiqi (`web/`)
 
-Heç bir `npm install` tələb olunmur — yalnız daxili Node.js modulları (`node:http`, `node:child_process`, `node:fs`, `node:crypto`).
+Sıfır xarici dependency — yalnız daxili Node.js modulları (`node:http`, `node:child_process`, `node:fs`, `node:crypto`).
+
+### Tələblər (v4.0 Web)
+
+| Proqram | Qeyd |
+|---|---|
+| **Node.js 18+** | `web/` serverini işə salmaq üçün |
+| **`yt-dlp`** | Rəsmi standalone binary (`yt-dlp.exe` / `yt-dlp_linux`) ilə **Python quraşdırmadan** işləyir |
+| **`ffmpeg`** | `1080p+` video+səs birləşdirmə və `MP3`/`WAV` çevirmə üçün |
+
+> **Niyə sırf JS kitabxanası (`youtubei.js`, `@distube/ytdl-core`) əvəzinə `yt-dlp`?**
+> YouTube şifrələmə/signature mexanizmini tez-tez dəyişir və JS kitabxanalarında `403 Forbidden` / extraction xətaları daha tez baş verir. `yt-dlp` bu dəyişikliklərə ən tez yenilənən alətdir (`yt-dlp -U`) və standalone binary kimi Python olmadan da işləyir.
 
 ### İşə salma
 
@@ -19,20 +33,21 @@ Sonra brauzerdə açın: `http://127.0.0.1:3000`
 
 ### Web xüsusiyyətləri
 
-- Real vaxtda **SSE** (Server-Sent Events) proqres yenilənmələri
-- Tək video və playlist önizləmə, axtarış, hamısını seç / ləğv et / tərsinə çevir
-- **MP4** (ən yaxşı / 1080p / 720p / 480p / 360p), **MP3**, **WAV**
-- **1–10** paralel yükləmə növbəsi
-- Pauza (`SIGSTOP`), Davam et (`SIGCONT`), Ləğv et (`SIGTERM`), Yenidən cəhd et, Faylı brauzerdən endir
-- Tünd / Açıq tema, `localStorage` ayarları, mobil-dostu responsiv dizayn (`320px–1920px`)
+- **Seqmentli format seçimi:** **MP4 Video** (`best` / `1080p` / `720p` / `480p` / `360p`), **MP3 Audio**, **WAV**
+- **Ağıllı link sahəsi:** yapışdır (`Clipboard`), təmizlə (`×`) və canlı link aşkarlaması (tək video / playlist / xətalı URL)
+- **Dinamik paralel yükləmə (`Maks (N)`):** playlist yükləndikdə paralel axın sayı avtomatik playlistdəki (və ya seçilmiş) video sayına qədər genişlənir (təhlükəsizlik limiti: **`MAX_CONCURRENCY = 200`**)
+- **Canlı SSE növbə:** real vaxtda faiz, sürət, ETA, shimmer proqres zolağı və **Hamısı / Aktiv / Hazır / Xəta** filtr tabları
+- **Playlist önizləmə:** axtarış, `Hamısını seç`, `Heç birini`, `Tərsinə çevir`, `X / Y seçilib` sayğacı
+- **Tam idarəetmə:** Pauza (`SIGSTOP`), Davam et (`SIGCONT`), Ləğv et (`SIGTERM`), Yenidən cəhd et, Sil, Faylı brauzerdən endir
+- **Responsiv dizayn:** `320px–1920px` arası üfüqi scroll-suz, tünd / açıq tema, `localStorage` ayarları, `prefers-reduced-motion` dəstəyi
 
 ### Təhlükəsizlik qeydləri
 
 - `spawn('yt-dlp', args, { shell: false })` — komanda inyeksiyasının qarşısı alınır, URL-dən əvvəl `--` ayrıcısı verilir
-- Yalnız `youtube.com` / `youtu.be` / `music.youtube.com` domenlərinə icazə verilir (SSRF qoruması)
+- Yalnız `youtube.com` / `youtu.be` / `music.youtube.com` domenlərinə icazə verilir (SSRF qoruması); etibarsız URL HTTP `400` qaytarır
 - Statik fayl xidmətində path traversal qoruması var
 - İnterfeys `textContent` / `createElement` istifadə edir (XSS riskini azaldır)
-- Server standart olaraq yalnız `127.0.0.1` üzərində dinləyir
+- Server standart olaraq yalnız `127.0.0.1` üzərində dinləyir; hazır fayllar 30 dəqiqə sonra avtomatik silinir
 
 ### Web testləri
 
@@ -41,9 +56,13 @@ cd web
 npm test
 ```
 
+Hazırda **10/10 unit test** (`node:test`) keçir.
+
+---
+
 ## 🖥️ v3.0 Masaüstü Tətbiqi (Python + Tkinter)
 
-## ✨ Xüsusiyyətlər
+### ✨ Xüsusiyyətlər
 
 - Tək video və playlist dəstəyi
 - MP4 (ən yaxşı / 1080p / 720p / 480p), MP3, WAV
