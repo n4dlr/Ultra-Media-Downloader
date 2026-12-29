@@ -1,0 +1,14 @@
+{
+  "name": "youtube-ultra-downloader-web",
+  "version": "4.0.0",
+  "private": true,
+  "description": "YouTube Ultra Downloader v4.0 — Node.js + HTML/CSS/JS full-stack web application (zero runtime dependencies)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/core.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

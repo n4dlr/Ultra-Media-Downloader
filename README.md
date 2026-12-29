@@ -1,6 +1,47 @@
-# 🎬 YouTube Ultra Downloader v3.0
+# 🎬 YouTube Ultra Downloader (v4.0 Web + v3.0 Desktop)
 
-YouTube videolarını və playlistlərini MP4, MP3 və ya WAV formatında yükləyən masaüstü proqram (Python + Tkinter + [yt-dlp](https://github.com/yt-dlp/yt-dlp)).
+YouTube videolarını və playlistlərini **MP4**, **MP3** və ya **WAV** formatında yükləyən iki variantlı layihə:
+- **v4.0 Web (Node.js + HTML/CSS/JS)** — brauzer üzərindən canlı SSE növbə, axtarış, statistik panel və sıfır xarici dependency (`web/`).
+- **v3.0 Desktop (Python + Tkinter)** — klassik masaüstü tətbiqi (`full_youtube_playlist_installer.py`).
+
+## 🌐 v4.0 Web Tətbiqi (`web/`)
+
+Heç bir `npm install` tələb olunmur — yalnız daxili Node.js modulları (`node:http`, `node:child_process`, `node:fs`, `node:crypto`).
+
+### İşə salma
+
+```bash
+cd web
+npm start
+```
+
+Sonra brauzerdə açın: `http://127.0.0.1:3000`
+
+### Web xüsusiyyətləri
+
+- Real vaxtda **SSE** (Server-Sent Events) proqres yenilənmələri
+- Tək video və playlist önizləmə, axtarış, hamısını seç / ləğv et / tərsinə çevir
+- **MP4** (ən yaxşı / 1080p / 720p / 480p / 360p), **MP3**, **WAV**
+- **1–10** paralel yükləmə növbəsi
+- Pauza (`SIGSTOP`), Davam et (`SIGCONT`), Ləğv et (`SIGTERM`), Yenidən cəhd et, Faylı brauzerdən endir
+- Tünd / Açıq tema, `localStorage` ayarları, mobil-dostu responsiv dizayn (`320px–1920px`)
+
+### Təhlükəsizlik qeydləri
+
+- `spawn('yt-dlp', args, { shell: false })` — komanda inyeksiyasının qarşısı alınır, URL-dən əvvəl `--` ayrıcısı verilir
+- Yalnız `youtube.com` / `youtu.be` / `music.youtube.com` domenlərinə icazə verilir (SSRF qoruması)
+- Statik fayl xidmətində path traversal qoruması var
+- İnterfeys `textContent` / `createElement` istifadə edir (XSS riskini azaldır)
+- Server standart olaraq yalnız `127.0.0.1` üzərində dinləyir
+
+### Web testləri
+
+```bash
+cd web
+npm test
+```
+
+## 🖥️ v3.0 Masaüstü Tətbiqi (Python + Tkinter)
 
 ## ✨ Xüsusiyyətlər
 
@@ -77,9 +118,15 @@ Log, ayarlar və avtomatik endirilən yt-dlp: `~/.yt_ultra_downloader/`.
 ## 📁 Struktur
 
 ```
-full_youtube_playlist_installer.py   # interfeys
-core.py                              # yt-dlp və yükləmə məntiqi
-tests/test_core.py                   # testlər
+web/
+  server.js                          # HTTP + SSE API server
+  lib/core.js                        # URL yoxlama, arg builder, parser
+  lib/jobs.js                        # Paralel yükləmə meneceri
+  public/                            # HTML, CSS, JavaScript UI
+  test/core.test.js                  # Node.js unit testlər
+full_youtube_playlist_installer.py   # Python masaüstü interfeys
+core.py                              # Python yt-dlp və yükləmə məntiqi
+tests/test_core.py                   # Python testlər
 requirements.txt
 ```
 

@@ -1,0 +1,439 @@
+"use strict";
+
+const { spawn, execFile } = require("node:child_process");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const core = require("./core");
+
+const DEFAULT_DOWNLOAD_ROOT = path.join(os.tmpdir(), "yt_ultra_downloader_web");
+const FILE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
+
+function checkBinary(name, args = ["--version"]) {
+  return new Promise((resolve) => {
+    execFile(name, args, { timeout: 4000 }, (err, stdout) => {
+      if (err) {
+        resolve({ ok: false, version: "" });
+        return;
+      }
+      const firstLine = String(stdout || "").split(/\r?\n/)[0].trim();
+      resolve({ ok: true, version: firstLine });
+    });
+  });
+}
+
+class JobManager {
+  constructor(downloadRoot = DEFAULT_DOWNLOAD_ROOT) {
+    this.downloadRoot = downloadRoot;
+    fs.mkdirSync(this.downloadRoot, { recursive: true });
+    this.jobs = new Map();
+    this.processes = new Map();
+    this.concurrency = 2;
+    this.sseClients = new Set();
+    this.cleanupTimer = setInterval(() => this.cleanupExpired(), CLEANUP_INTERVAL_MS);
+    if (this.cleanupTimer.unref) this.cleanupTimer.unref();
+  }
+
+  addSseClient(res) {
+    this.sseClients.add(res);
+    this.sendSnapshotTo(res);
+  }
+
+  removeSseClient(res) {
+    this.sseClients.delete(res);
+  }
+
+  broadcast(event, payload) {
+    const msg = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+    for (const res of this.sseClients) {
+      try {
+        res.write(msg);
+      } catch {
+        this.sseClients.delete(res);
+      }
+    }
+  }
+
+  sendSnapshotTo(res) {
+    try {
+      res.write(`event: snapshot\ndata: ${JSON.stringify(this.getSnapshot())}\n\n`);
+    } catch {
+      this.sseClients.delete(res);
+    }
+  }
+
+  serializeJob(job) {
+    return {
+      id: job.id,
+      videoId: job.videoId,
+      title: job.title,
+      url: job.url,
+      thumbnail: job.thumbnail,
+      duration: job.duration,
+      format: job.format,
+      quality: job.quality,
+      status: job.status,
+      percent: job.percent,
+      size: job.size,
+      speed: job.speed,
+      eta: job.eta,
+      error: job.error,
+      fileName: job.fileName,
+      fileSize: job.fileSize,
+      createdAt: job.createdAt,
+      finishedAt: job.finishedAt,
+    };
+  }
+
+  getSnapshot() {
+    const jobs = Array.from(this.jobs.values())
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((j) => this.serializeJob(j));
+
+    const total = jobs.length;
+    const completed = jobs.filter((j) => j.status === "completed").length;
+    const failed = jobs.filter((j) => j.status === "error").length;
+    const active = jobs.filter((j) => j.status === "downloading" || j.status === "paused").length;
+    const avgPercent = total
+      ? Math.round(
+          jobs.reduce((sum, j) => sum + (j.status === "completed" ? 100 : j.percent), 0) / total
+        )
+      : 0;
+
+    return {
+      concurrency: this.concurrency,
+      stats: { total, completed, failed, active, avgPercent },
+      jobs,
+    };
+  }
+
+  emitJob(job) {
+    this.broadcast("job", this.serializeJob(job));
+    this.broadcast("stats", this.getSnapshot().stats);
+  }
+
+  enqueue(items, options = {}) {
+    const opts = core.normalizeOptions(options);
+    this.concurrency = opts.concurrency;
+    const created = [];
+
+    for (const item of items) {
+      const check = core.validateYouTubeUrl(item.url);
+      if (!check.ok) continue;
+
+      const id = crypto.randomBytes(6).toString("hex");
+      const dir = path.join(this.downloadRoot, id);
+      fs.mkdirSync(dir, { recursive: true });
+
+      const job = {
+        id,
+        videoId: String(item.id || id),
+        title: String(item.title || "YouTube Video"),
+        url: check.url,
+        thumbnail: typeof item.thumbnail === "string" ? item.thumbnail : "",
+        duration: String(item.duration || ""),
+        format: opts.format,
+        quality: opts.quality,
+        status: "queued",
+        percent: 0,
+        size: "",
+        speed: "",
+        eta: "",
+        error: "",
+        dir,
+        filePath: "",
+        fileName: "",
+        fileSize: 0,
+        createdAt: Date.now(),
+        finishedAt: null,
+      };
+
+      this.jobs.set(id, job);
+      created.push(this.serializeJob(job));
+    }
+
+    this.broadcast("snapshot", this.getSnapshot());
+    this.pump();
+    return created;
+  }
+
+  pump() {
+    let running = 0;
+    for (const j of this.jobs.values()) {
+      if (j.status === "downloading" || j.status === "paused") running++;
+    }
+    if (running >= this.concurrency) return;
+
+    for (const job of this.jobs.values()) {
+      if (running >= this.concurrency) break;
+      if (job.status === "queued") {
+        running++;
+        this.startJob(job);
+      }
+    }
+  }
+
+  startJob(job) {
+    job.status = "downloading";
+    job.error = "";
+    job.speed = "";
+    job.eta = "";
+    this.emitJob(job);
+
+    const args = core.buildDownloadArgs({
+      url: job.url,
+      format: job.format,
+      quality: job.quality,
+      outputDir: job.dir,
+      title: job.title,
+    });
+
+    let child;
+    try {
+      child = spawn("yt-dlp", args, { shell: false, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (err) {
+      job.status = "error";
+      job.error = `yt-dlp başladılmadı: ${err.message}`;
+      job.finishedAt = Date.now();
+      this.emitJob(job);
+      this.pump();
+      return;
+    }
+
+    this.processes.set(job.id, child);
+    let lastErrLine = "";
+    let buf = "";
+
+    const handleText = (chunk) => {
+      buf += chunk.toString("utf8");
+      const lines = buf.split(/\r?\n|\r/);
+      buf = lines.pop() || "";
+      for (const line of lines) {
+        const parsed = core.parseProgressLine(line);
+        if (!parsed) continue;
+        if (parsed.type === "progress") {
+          job.percent = parsed.percent;
+          job.size = parsed.size;
+          job.speed = parsed.speed;
+          job.eta = parsed.eta;
+          this.emitJob(job);
+        } else if (parsed.type === "file") {
+          job.filePath = parsed.filePath;
+        }
+      }
+    };
+
+    child.stdout.on("data", handleText);
+    child.stderr.on("data", (chunk) => {
+      const txt = chunk.toString("utf8").trim();
+      if (txt) lastErrLine = txt.split(/\r?\n/).pop().slice(0, 240);
+    });
+
+    child.on("close", (code, signal) => {
+      this.processes.delete(job.id);
+      if (job.status === "cancelled") {
+        job.finishedAt = Date.now();
+        this.emitJob(job);
+        this.pump();
+        return;
+      }
+
+      if (code === 0) {
+        const finalFile = this.locateOutputFile(job);
+        if (finalFile) {
+          const stat = fs.statSync(finalFile);
+          job.filePath = finalFile;
+          job.fileName = path.basename(finalFile);
+          job.fileSize = stat.size;
+          job.percent = 100;
+          job.speed = "";
+          job.eta = "";
+          job.status = "completed";
+        } else {
+          job.status = "error";
+          job.error = "Yükləmə bitdi, amma çıxış faylı tapılmadı.";
+        }
+      } else {
+        job.status = "error";
+        job.error =
+          lastErrLine || (signal ? `Proses dayandırıldı (${signal})` : `yt-dlp xəta kodu: ${code}`);
+      }
+      job.finishedAt = Date.now();
+      this.emitJob(job);
+      this.pump();
+    });
+  }
+
+  locateOutputFile(job) {
+    if (job.filePath && fs.existsSync(job.filePath) && !job.filePath.endsWith(".part")) {
+      return job.filePath;
+    }
+    try {
+      const files = fs
+        .readdirSync(job.dir)
+        .filter((f) => !f.endsWith(".part") && !f.endsWith(".ytdl"))
+        .map((f) => path.join(job.dir, f))
+        .filter((p) => fs.statSync(p).isFile());
+      if (!files.length) return "";
+      files.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+      return files[0];
+    } catch {
+      return "";
+    }
+  }
+
+  pauseJob(id) {
+    const job = this.jobs.get(id);
+    if (!job || job.status !== "downloading") return false;
+    const child = this.processes.get(id);
+    if (!child) return false;
+    if (process.platform === "win32") {
+      job.status = "cancelled";
+      child.kill("SIGTERM");
+    } else {
+      try {
+        child.kill("SIGSTOP");
+        job.status = "paused";
+        job.speed = "Pauzada";
+        job.eta = "";
+      } catch {
+        return false;
+      }
+    }
+    this.emitJob(job);
+    return true;
+  }
+
+  resumeJob(id) {
+    const job = this.jobs.get(id);
+    if (!job) return false;
+    if (job.status === "paused") {
+      const child = this.processes.get(id);
+      if (child) {
+        try {
+          child.kill("SIGCONT");
+          job.status = "downloading";
+          job.speed = "";
+          this.emitJob(job);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+    }
+    if (job.status === "cancelled" || job.status === "error") {
+      job.status = "queued";
+      job.error = "";
+      this.emitJob(job);
+      this.pump();
+      return true;
+    }
+    return false;
+  }
+
+  cancelJob(id) {
+    const job = this.jobs.get(id);
+    if (!job) return false;
+    if (job.status === "completed") return false;
+    job.status = "cancelled";
+    job.speed = "";
+    job.eta = "";
+    const child = this.processes.get(id);
+    if (child) {
+      try {
+        child.kill("SIGCONT");
+      } catch {
+        /* ignore */
+      }
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        /* ignore */
+      }
+    }
+    this.emitJob(job);
+    this.pump();
+    return true;
+  }
+
+  retryJob(id) {
+    const job = this.jobs.get(id);
+    if (!job) return false;
+    if (job.status !== "error" && job.status !== "cancelled") return false;
+    job.status = "queued";
+    job.error = "";
+    job.percent = 0;
+    job.speed = "";
+    job.eta = "";
+    this.emitJob(job);
+    this.pump();
+    return true;
+  }
+
+  deleteJob(id) {
+    const job = this.jobs.get(id);
+    if (!job) return false;
+    this.cancelJob(id);
+    this.jobs.delete(id);
+    fs.rm(job.dir, { recursive: true, force: true }, () => {});
+    this.broadcast("snapshot", this.getSnapshot());
+    return true;
+  }
+
+  clearFinished() {
+    for (const [id, job] of Array.from(this.jobs.entries())) {
+      if (job.status === "completed" || job.status === "cancelled" || job.status === "error") {
+        this.jobs.delete(id);
+        fs.rm(job.dir, { recursive: true, force: true }, () => {});
+      }
+    }
+    this.broadcast("snapshot", this.getSnapshot());
+  }
+
+  getDownloadFile(id) {
+    const job = this.jobs.get(id);
+    if (!job || job.status !== "completed" || !job.filePath) return null;
+    if (!fs.existsSync(job.filePath)) return null;
+    return { filePath: job.filePath, fileName: job.fileName || path.basename(job.filePath) };
+  }
+
+  cleanupExpired() {
+    const now = Date.now();
+    let changed = false;
+    for (const [id, job] of Array.from(this.jobs.entries())) {
+      if (job.finishedAt && now - job.finishedAt > FILE_TTL_MS) {
+        this.jobs.delete(id);
+        fs.rm(job.dir, { recursive: true, force: true }, () => {});
+        changed = true;
+      }
+    }
+    if (changed) this.broadcast("snapshot", this.getSnapshot());
+  }
+
+  fetchInfo(rawUrl) {
+    return new Promise((resolve, reject) => {
+      const check = core.validateYouTubeUrl(rawUrl);
+      if (!check.ok) {
+        reject(new Error(check.error));
+        return;
+      }
+      const args = core.buildFetchArgs(check.url);
+      execFile("yt-dlp", args, { maxBuffer: 25 * 1024 * 1024, timeout: 60000 }, (err, stdout, stderr) => {
+        if (err && !stdout) {
+          const msg = String(stderr || err.message).split(/\r?\n/).filter(Boolean).pop() || "Məlumat alınmadı.";
+          reject(new Error(msg));
+          return;
+        }
+        try {
+          resolve(core.parsePlaylistJson(stdout, check.url));
+        } catch (parseErr) {
+          reject(new Error(`Playlist məlumatı oxunmadı: ${parseErr.message}`));
+        }
+      });
+    });
+  }
+}
+
+module.exports = { JobManager, checkBinary };

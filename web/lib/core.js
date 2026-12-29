@@ -1,0 +1,240 @@
+"use strict";
+
+const path = require("node:path");
+
+const ALLOWED_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "music.youtube.com",
+  "youtu.be",
+]);
+
+const ALLOWED_FORMATS = new Set(["mp4", "mp3", "wav"]);
+const ALLOWED_QUALITIES = new Set(["best", "1080", "720", "480", "360"]);
+
+const PROGRESS_RE =
+  /\[download\]\s+(\d+(?:\.\d+)?)%\s+of\s+~?([^\s]+)(?:\s+at\s+([^\s]+))?(?:\s+ETA\s+([^\s]+))?/i;
+
+const DESTINATION_RE =
+  /\[(?:download|ExtractAudio|Merger)\]\s+(?:Destination:\s+|Merging formats into\s+"?)(.+?)"?$/i;
+
+const ALREADY_RE = /\[download\]\s+(.+?)\s+has already been downloaded/i;
+
+/**
+ * Validates that a user-supplied URL is a safe http/https YouTube URL.
+ * Blocks SSRF, file://, javascript:, credentials, and flag injection.
+ */
+function validateYouTubeUrl(raw) {
+  if (typeof raw !== "string") {
+    return { ok: false, error: "Link mətn formatında olmalıdır." };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: "YouTube linkini daxil edin." };
+  }
+  if (trimmed.length > 2048) {
+    return { ok: false, error: "Link həddindən artıq uzundur." };
+  }
+  if (trimmed.startsWith("-")) {
+    return { ok: false, error: "Yanlış link formatı." };
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: "Etibarlı URL daxil edin (https://youtube.com/...)." };
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return { ok: false, error: "Yalnız http:// və https:// linklərinə icazə verilir." };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: "Linkdə istifadəçi/parol olmamalıdır." };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!ALLOWED_HOSTS.has(host)) {
+    return { ok: false, error: "Yalnız YouTube linkləri (youtube.com, youtu.be) dəstəklənir." };
+  }
+
+  return { ok: true, url: parsed.toString() };
+}
+
+function normalizeOptions(input = {}) {
+  const format = ALLOWED_FORMATS.has(input.format) ? input.format : "mp4";
+  const quality = ALLOWED_QUALITIES.has(String(input.quality)) ? String(input.quality) : "best";
+  const rawConc = Number.parseInt(input.concurrency, 10);
+  const concurrency = Number.isFinite(rawConc) ? Math.min(10, Math.max(1, rawConc)) : 2;
+  return { format, quality, concurrency };
+}
+
+function sanitizeFilename(name, fallback = "video") {
+  const cleaned = String(name || "")
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+  return cleaned || fallback;
+}
+
+/**
+ * Builds yt-dlp CLI arguments as an array (never interpolated into a shell).
+ */
+function buildFetchArgs(url) {
+  return [
+    "--flat-playlist",
+    "--dump-single-json",
+    "--no-warnings",
+    "--ignore-errors",
+    "--",
+    url,
+  ];
+}
+
+function buildDownloadArgs({ url, format, quality, outputDir, title }) {
+  const opts = normalizeOptions({ format, quality });
+  const safeBase = sanitizeFilename(title, "%(title).120B");
+  const template = path.join(outputDir, `${safeBase} [%(id)s].%(ext)s`);
+
+  const args = [
+    "--newline",
+    "--no-color",
+    "--no-warnings",
+    "--continue",
+    "--no-overwrites",
+    "--no-playlist",
+    "-o",
+    template,
+  ];
+
+  if (opts.format === "mp3") {
+    args.push("-x", "--audio-format", "mp3", "--audio-quality", "0");
+  } else if (opts.format === "wav") {
+    args.push("-x", "--audio-format", "wav");
+  } else {
+    const heightLimit =
+      opts.quality === "best"
+        ? "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
+        : `bestvideo[height<=${opts.quality}][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=${opts.quality}]+bestaudio/best[height<=${opts.quality}]/best`;
+    args.push("-f", heightLimit, "--merge-output-format", "mp4");
+  }
+
+  args.push("--", url);
+  return args;
+}
+
+/**
+ * Parses yt-dlp --flat-playlist --dump-single-json output into clean entries.
+ */
+function parsePlaylistJson(jsonText, fallbackUrl = "") {
+  const data = JSON.parse(jsonText);
+  if (!data || typeof data !== "object") return { title: "YouTube", entries: [] };
+
+  const rawEntries = Array.isArray(data.entries) ? data.entries : [data];
+  const entries = [];
+
+  for (const item of rawEntries) {
+    if (!item || typeof item !== "object") continue;
+    const id = item.id || "";
+    const url =
+      item.webpage_url ||
+      (item.url && /^https?:\/\//i.test(item.url)
+        ? item.url
+        : id
+          ? `https://www.youtube.com/watch?v=${id}`
+          : fallbackUrl);
+    if (!url) continue;
+
+    const thumb =
+      item.thumbnail ||
+      (Array.isArray(item.thumbnails) && item.thumbnails.length
+        ? item.thumbnails[item.thumbnails.length - 1].url
+        : id
+          ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg`
+          : "");
+
+    entries.push({
+      id: id || String(entries.length + 1),
+      title: String(item.title || `Video ${entries.length + 1}`),
+      url,
+      duration: formatDuration(item.duration),
+      channel: String(item.uploader || item.channel || data.uploader || data.channel || ""),
+      thumbnail: typeof thumb === "string" ? thumb : "",
+    });
+  }
+
+  return {
+    title: String(data.title || (entries[0] && entries[0].title) || "YouTube Siyahısı"),
+    isPlaylist: Array.isArray(data.entries) && data.entries.length > 1,
+    entries,
+  };
+}
+
+function formatDuration(seconds) {
+  const n = Number(seconds);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  const s = Math.floor(n);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  return `${m}:${String(rem).padStart(2, "0")}`;
+}
+
+function parseProgressLine(line) {
+  if (typeof line !== "string") return null;
+  const trimmed = line.trim();
+  const m = trimmed.match(PROGRESS_RE);
+  if (m) {
+    return {
+      type: "progress",
+      percent: Math.min(100, Math.max(0, Number.parseFloat(m[1]))),
+      size: m[2] || "",
+      speed: m[3] || "",
+      eta: m[4] || "",
+    };
+  }
+  const dest = trimmed.match(DESTINATION_RE);
+  if (dest) {
+    return { type: "file", filePath: dest[1].trim() };
+  }
+  const already = trimmed.match(ALREADY_RE);
+  if (already) {
+    return { type: "file", filePath: already[1].trim(), already: true };
+  }
+  return null;
+}
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".mp4": "video/mp4",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+};
+
+function getMimeType(filePath) {
+  return MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream";
+}
+
+module.exports = {
+  ALLOWED_HOSTS,
+  ALLOWED_FORMATS,
+  ALLOWED_QUALITIES,
+  validateYouTubeUrl,
+  normalizeOptions,
+  sanitizeFilename,
+  buildFetchArgs,
+  buildDownloadArgs,
+  parsePlaylistJson,
+  formatDuration,
+  parseProgressLine,
+  getMimeType,
+};
