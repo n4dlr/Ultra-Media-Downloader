@@ -31,6 +31,7 @@
     concNote: document.getElementById("conc-note"),
     concMaxBtn: document.getElementById("btn-conc-max"),
     destInput: document.getElementById("dest-input"),
+    destPickBtn: document.getElementById("btn-pick-dest"),
     destSaveBtn: document.getElementById("btn-save-dest"),
     destOpenBtn: document.getElementById("btn-open-dest"),
     destPresetBtns: Array.from(document.querySelectorAll(".preset-chip")),
@@ -188,6 +189,26 @@
       }
     } catch {
       /* ignore */
+    }
+  }
+
+  async function pickDestFolder() {
+    if (els.destPickBtn) {
+      els.destPickBtn.disabled = true;
+      els.destPickBtn.textContent = "Açılır…";
+    }
+    try {
+      const res = await api("/api/pick-folder", { method: "POST" });
+      if (res.cancelled) return;
+      els.destInput.value = res.downloadRoot;
+      toast(`Hədəf qovluq seçildi: ${res.downloadRoot}`, "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      if (els.destPickBtn) {
+        els.destPickBtn.disabled = false;
+        els.destPickBtn.textContent = "Qovluq seç…";
+      }
     }
   }
 
@@ -742,6 +763,9 @@
   rebuildConcurrencyOptions(prefs.concurrency || 2);
   updateUrlHint();
 
+  if (els.destPickBtn) {
+    els.destPickBtn.addEventListener("click", pickDestFolder);
+  }
   if (els.destSaveBtn) {
     els.destSaveBtn.addEventListener("click", () => saveDestFolder());
   }

@@ -4,7 +4,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { spawn, execFile } = require("node:child_process");
 const core = require("./lib/core");
 const { JobManager, checkBinary, resolveYtDlp } = require("./lib/jobs");
 
@@ -68,6 +68,67 @@ function serveStatic(req, res, pathname) {
       "X-Content-Type-Options": "nosniff",
     });
     fs.createReadStream(resolved).pipe(res);
+  });
+}
+
+function pickFolderNative(startDir) {
+  return new Promise((resolve, reject) => {
+    const safeStart = startDir && fs.existsSync(startDir) ? startDir : os.homedir();
+
+    const tryCmds =
+      process.platform === "darwin"
+        ? [["osascript", ["-e", 'POSIX path of (choose folder with prompt "Hədəf qovluğu seçin")']]]
+        : process.platform === "win32"
+          ? [
+              [
+                "powershell",
+                [
+                  "-NoProfile",
+                  "-Command",
+                  "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'Hədəf qovluğu seçin'; if ($f.ShowDialog() -eq 'OK') { $f.SelectedPath }",
+                ],
+              ],
+            ]
+          : [
+              ["zenity", ["--file-selection", "--directory", "--title=Hədəf qovluğu seçin", `--filename=${safeStart}${path.sep}`]],
+              ["kdialog", ["--getexistingdirectory", safeStart, "--title", "Hədəf qovluğu seçin"]],
+              [
+                "python3",
+                [
+                  "-c",
+                  "import sys, tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True); p = filedialog.askdirectory(title='Hədəf qovluğu seçin', initialdir=sys.argv[1]); r.destroy(); print(p or '')",
+                  safeStart,
+                ],
+              ],
+            ];
+
+    let i = 0;
+    const next = () => {
+      if (i >= tryCmds.length) {
+        reject(new Error("Bu sistemdə qovluq seçmə pəncərəsi tapılmadı. Yolu əl ilə yazın."));
+        return;
+      }
+      const [cmd, args] = tryCmds[i++];
+      execFile(cmd, args, { timeout: 120000 }, (err, stdout) => {
+        if (err) {
+          // User cancelled dialog (exit code 1 for zenity/kdialog)
+          if (err.code === 1 && (cmd === "zenity" || cmd === "kdialog" || cmd === "osascript")) {
+            resolve({ cancelled: true, dir: "" });
+            return;
+          }
+          // Missing tool (ENOENT) or runtime issue — try next fallback
+          next();
+          return;
+        }
+        const chosen = String(stdout || "").trim();
+        if (!chosen) {
+          resolve({ cancelled: true, dir: "" });
+          return;
+        }
+        resolve({ cancelled: false, dir: chosen });
+      });
+    };
+    next();
   });
 }
 
@@ -136,6 +197,25 @@ async function handleApi(req, res, urlObj) {
       return;
     }
     sendJson(res, 200, { ok: true, downloadRoot: result.dir });
+    return;
+  }
+
+  if (method === "POST" && pathname === "/api/pick-folder") {
+    try {
+      const result = await pickFolderNative(manager.downloadRoot);
+      if (result.cancelled) {
+        sendJson(res, 200, { ok: true, cancelled: true, downloadRoot: manager.downloadRoot });
+        return;
+      }
+      const saved = manager.setDownloadRoot(result.dir);
+      if (!saved.ok) {
+        sendJson(res, 400, { error: saved.error });
+        return;
+      }
+      sendJson(res, 200, { ok: true, cancelled: false, downloadRoot: saved.dir });
+    } catch (err) {
+      sendJson(res, 500, { error: err.message });
+    }
     return;
   }
 
