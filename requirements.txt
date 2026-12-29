@@ -1,14 +1,2 @@
-# YouTube Ultra Downloader v2.1 - requirements.txt
-
-# Opsiyonel / köməkçi kitabxanalar
-pillow>=9.0.0
-requests>=2.28.0
-
-# Test və inkişaf üçün (istəyə bağlı)
-pytest>=7.0.0
-black>=22.0.0
-flake8>=5.0.0
-
-# Paketləmə üçün (istəyə bağlı)
-pyinstaller>=5.0.0
-py2exe>=0.11.0.0
+# Proqram yt-dlp-ni özü tapır və ya endirir; bu sətir əl ilə qurmaq üçündür.
+yt-dlp

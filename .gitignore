@@ -1,0 +1,6 @@
+__pycache__/
+*.part
+*.log
+yt-dlp
+yt-dlp.exe
+ytdownloader_log.txt
