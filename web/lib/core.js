@@ -12,6 +12,7 @@ const ALLOWED_HOSTS = new Set([
 
 const ALLOWED_FORMATS = new Set(["mp4", "mp3", "wav"]);
 const ALLOWED_QUALITIES = new Set(["best", "1080", "720", "480", "360"]);
+const MAX_CONCURRENCY = 200;
 
 const PROGRESS_RE =
   /\[download\]\s+(\d+(?:\.\d+)?)%\s+of\s+~?([^\s]+)(?:\s+at\s+([^\s]+))?(?:\s+ETA\s+([^\s]+))?/i;
@@ -66,7 +67,9 @@ function normalizeOptions(input = {}) {
   const format = ALLOWED_FORMATS.has(input.format) ? input.format : "mp4";
   const quality = ALLOWED_QUALITIES.has(String(input.quality)) ? String(input.quality) : "best";
   const rawConc = Number.parseInt(input.concurrency, 10);
-  const concurrency = Number.isFinite(rawConc) ? Math.min(10, Math.max(1, rawConc)) : 2;
+  const concurrency = Number.isFinite(rawConc)
+    ? Math.min(MAX_CONCURRENCY, Math.max(1, rawConc))
+    : 2;
   return { format, quality, concurrency };
 }
 
@@ -228,6 +231,7 @@ module.exports = {
   ALLOWED_HOSTS,
   ALLOWED_FORMATS,
   ALLOWED_QUALITIES,
+  MAX_CONCURRENCY,
   validateYouTubeUrl,
   normalizeOptions,
   sanitizeFilename,

@@ -56,10 +56,15 @@ test("validateYouTubeUrl blocks invalid schemes, SSRF hosts, credentials and fla
 
 test("normalizeOptions clamps concurrency and falls back safely", () => {
   assert.deepEqual(normalizeOptions({}), { format: "mp4", quality: "best", concurrency: 2 });
-  assert.deepEqual(normalizeOptions({ format: "mp3", quality: "720", concurrency: 99 }), {
+  assert.deepEqual(normalizeOptions({ format: "mp3", quality: "720", concurrency: 45 }), {
     format: "mp3",
     quality: "720",
-    concurrency: 10,
+    concurrency: 45,
+  });
+  assert.deepEqual(normalizeOptions({ format: "mp3", quality: "720", concurrency: 999 }), {
+    format: "mp3",
+    quality: "720",
+    concurrency: 200,
   });
   assert.deepEqual(normalizeOptions({ format: "exe", quality: "4k", concurrency: -5 }), {
     format: "mp4",

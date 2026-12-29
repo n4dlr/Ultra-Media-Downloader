@@ -28,6 +28,8 @@
     qualityField: document.getElementById("quality-field"),
     qualitySelect: document.getElementById("quality-select"),
     concSelect: document.getElementById("concurrency-select"),
+    concNote: document.getElementById("conc-note"),
+    concMaxBtn: document.getElementById("btn-conc-max"),
     fetchBtn: document.getElementById("btn-fetch"),
     quickBtn: document.getElementById("btn-quick-download"),
     statTotal: document.getElementById("stat-total"),
@@ -187,12 +189,51 @@
     }
   }
 
+  const MAX_SAFE_CONCURRENCY = 200;
+
+  function getMaxConcurrency() {
+    const basis = selectedIds.size || playlistEntries.length || 10;
+    return Math.min(MAX_SAFE_CONCURRENCY, Math.max(1, basis));
+  }
+
+  function rebuildConcurrencyOptions(preferredValue) {
+    const maxAllowed = Math.max(10, getMaxConcurrency());
+    const current = Number.parseInt(preferredValue ?? els.concSelect.value, 10) || 2;
+    const base = [1, 2, 3, 4, 6, 8, 10, 15, 20, 30, 50, 75, 100, 150, 200].filter((n) => n <= maxAllowed);
+    const dynamicMax = getMaxConcurrency();
+    const values = new Set(base);
+    if (playlistEntries.length > 0) values.add(Math.min(MAX_SAFE_CONCURRENCY, playlistEntries.length));
+    if (selectedIds.size > 0) values.add(Math.min(MAX_SAFE_CONCURRENCY, selectedIds.size));
+    const sorted = Array.from(values).sort((a, b) => a - b);
+
+    els.concSelect.textContent = "";
+    for (const n of sorted) {
+      const opt = document.createElement("option");
+      opt.value = String(n);
+      opt.textContent = n === 2 ? "2 axın (Tövsiyə)" : n === dynamicMax && playlistEntries.length > 1 ? `${n} axın (Maks)` : `${n} axın`;
+      els.concSelect.appendChild(opt);
+    }
+
+    const clamped = Math.min(maxAllowed, Math.max(1, current));
+    els.concSelect.value = sorted.includes(clamped) ? String(clamped) : String(sorted[0]);
+
+    if (els.concNote) {
+      els.concNote.textContent = playlistEntries.length > 0
+        ? `(maks. ${dynamicMax}${playlistEntries.length > MAX_SAFE_CONCURRENCY ? " / təhlükəsizlik limiti" : ""})`
+        : "(maks. 10)";
+    }
+    if (els.concMaxBtn) {
+      els.concMaxBtn.textContent = playlistEntries.length > 0 ? `Maks (${dynamicMax})` : "Maks (10)";
+    }
+  }
+
   function updateSelectedButton() {
     els.btnDownloadSelected.textContent = `Seçilənləri yüklə (${selectedIds.size})`;
     els.btnDownloadSelected.disabled = selectedIds.size === 0;
     if (playlistEntries.length) {
       els.playlistMeta.textContent = `${selectedIds.size} / ${playlistEntries.length} video seçilib`;
     }
+    rebuildConcurrencyOptions();
   }
 
   function renderPlaylist() {
@@ -604,12 +645,21 @@
   });
   els.qualitySelect.addEventListener("change", savePrefs);
   els.concSelect.addEventListener("change", savePrefs);
+  if (els.concMaxBtn) {
+    els.concMaxBtn.addEventListener("click", () => {
+      const maxVal = getMaxConcurrency();
+      rebuildConcurrencyOptions(maxVal);
+      els.concSelect.value = String(maxVal);
+      savePrefs();
+      toast(`Paralel yükləmə maksimuma təyin edildi: ${maxVal} axın`, "ok");
+    });
+  }
 
   const prefs = loadPrefs();
   applyTheme(prefs.theme || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
   syncFormatUi(prefs.format || "mp4");
   if (prefs.quality) els.qualitySelect.value = prefs.quality;
-  if (prefs.concurrency) els.concSelect.value = prefs.concurrency;
+  rebuildConcurrencyOptions(prefs.concurrency || 2);
   updateUrlHint();
 
   checkHealth();

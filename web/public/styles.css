@@ -278,6 +278,10 @@ p { margin: 0; }
 
 .options-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 0.83rem; font-weight: 600; color: var(--muted); }
+.field-note { color: var(--accent); font-weight: 700; }
+.conc-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+.conc-row .input { flex: 1 1 auto; min-width: 0; }
+.btn-conc-max { flex-shrink: 0; padding: 0 14px; font-size: 0.85rem; }
 .input {
   width: 100%; min-height: var(--tap); padding: 0 14px;
   border-radius: var(--r-sm); border: 1px solid var(--border);
