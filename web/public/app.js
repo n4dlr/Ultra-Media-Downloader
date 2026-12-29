@@ -17,10 +17,14 @@
     pillYtdlp: document.getElementById("pill-ytdlp"),
     pillFfmpeg: document.getElementById("pill-ffmpeg"),
     pillSse: document.getElementById("pill-sse"),
+    mobileSseDot: document.getElementById("mobile-sse-dot"),
     form: document.getElementById("fetch-form"),
     urlInput: document.getElementById("url-input"),
+    clearUrlBtn: document.getElementById("btn-clear-url"),
+    urlHint: document.getElementById("url-hint"),
     pasteBtn: document.getElementById("btn-paste"),
     formatSelect: document.getElementById("format-select"),
+    segBtns: Array.from(document.querySelectorAll(".seg-btn")),
     qualityField: document.getElementById("quality-field"),
     qualitySelect: document.getElementById("quality-select"),
     concSelect: document.getElementById("concurrency-select"),
@@ -41,6 +45,11 @@
     btnDownloadSelected: document.getElementById("btn-download-selected"),
     globalText: document.getElementById("global-progress-text"),
     globalFill: document.getElementById("global-progress-fill"),
+    filterTabs: Array.from(document.querySelectorAll(".filter-tab")),
+    cntAll: document.getElementById("cnt-all"),
+    cntActive: document.getElementById("cnt-active"),
+    cntCompleted: document.getElementById("cnt-completed"),
+    cntError: document.getElementById("cnt-error"),
     queueList: document.getElementById("queue-list"),
     btnClearFinished: document.getElementById("btn-clear-finished"),
     toastRegion: document.getElementById("toast-region"),
@@ -49,6 +58,7 @@
   let playlistEntries = [];
   let selectedIds = new Set();
   let jobsMap = new Map();
+  let activeFilter = "all";
 
   function loadPrefs() {
     try {
@@ -83,12 +93,19 @@
     els.themeIcon.textContent = t === "dark" ? "☀" : "☾";
   }
 
+  function setPill(el, text, state) {
+    const label = el.querySelector(".pill-label");
+    if (label) label.textContent = text;
+    else el.textContent = text;
+    el.className = "pill" + (state === "ok" ? " is-ok" : state === "err" ? " is-err" : "");
+  }
+
   function toast(msg, kind = "info") {
     const d = document.createElement("div");
     d.className = "toast" + (kind === "ok" ? " is-ok" : kind === "err" ? " is-err" : "");
     d.textContent = msg;
     els.toastRegion.appendChild(d);
-    setTimeout(() => d.remove(), 3200);
+    setTimeout(() => d.remove(), 3400);
   }
 
   function formatBytes(bytes) {
@@ -100,10 +117,46 @@
     return `${n} B`;
   }
 
-  function syncQualityVisibility() {
-    const isVideo = els.formatSelect.value === "mp4";
-    els.qualityField.style.opacity = isVideo ? "1" : "0.45";
+  function syncFormatUi(fmt) {
+    els.formatSelect.value = fmt;
+    for (const btn of els.segBtns) {
+      const active = btn.dataset.format === fmt;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    }
+    const isVideo = fmt === "mp4";
+    els.qualityField.style.opacity = isVideo ? "1" : "0.48";
     els.qualitySelect.disabled = !isVideo;
+  }
+
+  function updateUrlHint() {
+    const raw = els.urlInput.value.trim();
+    els.clearUrlBtn.hidden = raw.length === 0;
+    if (!raw) {
+      els.urlHint.textContent = "";
+      els.urlHint.className = "url-hint";
+      return;
+    }
+    try {
+      const u = new URL(raw);
+      const host = u.hostname.toLowerCase();
+      const allowed = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"];
+      if (!allowed.includes(host) || (u.protocol !== "http:" && u.protocol !== "https:")) {
+        els.urlHint.textContent = "Yalnız YouTube linkləri (youtube.com, youtu.be) dəstəklənir.";
+        els.urlHint.className = "url-hint is-err";
+        return;
+      }
+      if (u.searchParams.has("list") || u.pathname.includes("/playlist")) {
+        els.urlHint.textContent = "Playlist linki aşkarlandı — \"Siyahını al\" ilə bütün videolara baxa bilərsiniz.";
+        els.urlHint.className = "url-hint is-accent";
+      } else {
+        els.urlHint.textContent = "Etibarlı YouTube video linki.";
+        els.urlHint.className = "url-hint is-ok";
+      }
+    } catch {
+      els.urlHint.textContent = "Tam URL daxil edin (https://www.youtube.com/...).";
+      els.urlHint.className = "url-hint is-err";
+    }
   }
 
   function getOptions() {
@@ -127,19 +180,19 @@
   async function checkHealth() {
     try {
       const h = await api("/api/health");
-      els.pillYtdlp.textContent = h.tools.ytdlp.ok ? `yt-dlp ${h.tools.ytdlp.version}` : "yt-dlp yoxdur";
-      els.pillYtdlp.className = "pill " + (h.tools.ytdlp.ok ? "is-ok" : "is-err");
-      els.pillFfmpeg.textContent = h.tools.ffmpeg.ok ? "ffmpeg OK" : "ffmpeg yoxdur";
-      els.pillFfmpeg.className = "pill " + (h.tools.ffmpeg.ok ? "is-ok" : "is-err");
+      setPill(els.pillYtdlp, h.tools.ytdlp.ok ? `yt-dlp ${h.tools.ytdlp.version}` : "yt-dlp yoxdur", h.tools.ytdlp.ok ? "ok" : "err");
+      setPill(els.pillFfmpeg, h.tools.ffmpeg.ok ? "ffmpeg OK" : "ffmpeg yoxdur", h.tools.ffmpeg.ok ? "ok" : "err");
     } catch {
-      els.pillYtdlp.textContent = "server əlçatmazdır";
-      els.pillYtdlp.className = "pill is-err";
+      setPill(els.pillYtdlp, "server əlçatmazdır", "err");
     }
   }
 
   function updateSelectedButton() {
     els.btnDownloadSelected.textContent = `Seçilənləri yüklə (${selectedIds.size})`;
     els.btnDownloadSelected.disabled = selectedIds.size === 0;
+    if (playlistEntries.length) {
+      els.playlistMeta.textContent = `${selectedIds.size} / ${playlistEntries.length} video seçilib`;
+    }
   }
 
   function renderPlaylist() {
@@ -148,6 +201,16 @@
       (item) => !q || item.title.toLowerCase().includes(q) || item.channel.toLowerCase().includes(q)
     );
     els.playlistList.textContent = "";
+
+    if (!visible.length && playlistEntries.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.style.gridColumn = "1 / -1";
+      empty.textContent = `"${els.playlistSearch.value.trim()}" üzrə video tapılmadı.`;
+      els.playlistList.appendChild(empty);
+      updateSelectedButton();
+      return;
+    }
 
     for (const item of visible) {
       const row = document.createElement("label");
@@ -187,15 +250,37 @@
     updateSelectedButton();
   }
 
+  function updateFilterCounts() {
+    const all = Array.from(jobsMap.values());
+    const active = all.filter((j) => j.status === "downloading" || j.status === "queued" || j.status === "paused").length;
+    const completed = all.filter((j) => j.status === "completed").length;
+    const error = all.filter((j) => j.status === "error" || j.status === "cancelled").length;
+    els.cntAll.textContent = String(all.length);
+    els.cntActive.textContent = String(active);
+    els.cntCompleted.textContent = String(completed);
+    els.cntError.textContent = String(error);
+  }
+
+  function matchesFilter(job) {
+    if (activeFilter === "all") return true;
+    if (activeFilter === "active") return job.status === "downloading" || job.status === "queued" || job.status === "paused";
+    if (activeFilter === "completed") return job.status === "completed";
+    if (activeFilter === "error") return job.status === "error" || job.status === "cancelled";
+    return true;
+  }
+
   function renderStats(stats) {
     els.statTotal.textContent = String(stats.total || 0);
     els.statActive.textContent = String(stats.active || 0);
     els.statCompleted.textContent = String(stats.completed || 0);
     els.statFailed.textContent = String(stats.failed || 0);
     els.globalFill.style.width = `${stats.avgPercent || 0}%`;
+    els.globalFill.className =
+      "progress-fill" + (stats.active > 0 ? " is-active" : stats.total > 0 && stats.completed === stats.total ? " is-ok" : "");
     els.globalText.textContent = stats.total
       ? `Ümumi irəliləyiş: ${stats.avgPercent || 0}% (${stats.completed}/${stats.total} hazır)`
       : "Hələ aktiv yükləmə yoxdur.";
+    updateFilterCounts();
   }
 
   function buildJobCard(job) {
@@ -221,7 +306,7 @@
     if (job.fileSize) parts.push(formatBytes(job.fileSize));
     else if (job.size) parts.push(job.size);
     if (job.speed) parts.push(job.speed);
-    if (job.eta) parts.push(`Qalıb: ${job.eta}`);
+    if (job.eta) parts.push(`ETA ${job.eta}`);
     meta.textContent = parts.join(" · ");
 
     const track = document.createElement("div");
@@ -230,7 +315,13 @@
     const fill = document.createElement("div");
     fill.className =
       "progress-fill" +
-      (job.status === "completed" ? " is-ok" : job.status === "error" ? " is-err" : "");
+      (job.status === "downloading"
+        ? " is-active"
+        : job.status === "completed"
+          ? " is-ok"
+          : job.status === "error"
+            ? " is-err"
+            : "");
     fill.style.width = `${job.status === "completed" ? 100 : job.percent || 0}%`;
     track.appendChild(fill);
 
@@ -281,14 +372,49 @@
     return card;
   }
 
+  function renderEmptyState(filtered) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+
+    const icon = document.createElement("span");
+    icon.className = "empty-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = filtered ? "⌕" : "↓";
+
+    const title = document.createElement("div");
+    title.className = "empty-title";
+    title.textContent = filtered ? "Bu filtr üzrə nəticə yoxdur" : "Yükləmə növbəsi boşdur";
+
+    const sub = document.createElement("p");
+    sub.className = "small muted";
+    sub.textContent = filtered
+      ? "Digər filtrə keçib bütün işlərə baxa bilərsiniz."
+      : "Yuxarıda YouTube linki daxil edib dərhal başlaya bilərsiniz.";
+
+    empty.append(icon, title, sub);
+
+    if (!filtered) {
+      const steps = document.createElement("div");
+      steps.className = "empty-steps";
+      for (const s of ["1. Linki yapışdır", "2. Formatı seç", "3. Canlı izlə & endir"]) {
+        const chip = document.createElement("span");
+        chip.className = "step-chip";
+        chip.textContent = s;
+        steps.appendChild(chip);
+      }
+      empty.appendChild(steps);
+    }
+
+    return empty;
+  }
+
   function renderQueue() {
     els.queueList.textContent = "";
-    const list = Array.from(jobsMap.values()).sort((a, b) => b.createdAt - a.createdAt);
+    const all = Array.from(jobsMap.values()).sort((a, b) => b.createdAt - a.createdAt);
+    const list = all.filter(matchesFilter);
+    updateFilterCounts();
     if (!list.length) {
-      const empty = document.createElement("div");
-      empty.className = "empty-state";
-      empty.textContent = "Növbə boşdur. Yuxarıda YouTube linki daxil edib yükləməyə başlayın.";
-      els.queueList.appendChild(empty);
+      els.queueList.appendChild(renderEmptyState(all.length > 0));
       return;
     }
     for (const job of list) {
@@ -315,12 +441,12 @@
   function connectSse() {
     const es = new EventSource("/api/events");
     es.onopen = () => {
-      els.pillSse.textContent = "canlı əlaqə OK";
-      els.pillSse.className = "pill is-ok";
+      setPill(els.pillSse, "canlı əlaqə OK", "ok");
+      els.mobileSseDot.className = "mobile-dot is-ok";
     };
     es.onerror = () => {
-      els.pillSse.textContent = "yenidən qoşulur…";
-      els.pillSse.className = "pill is-err";
+      setPill(els.pillSse, "yenidən qoşulur…", "err");
+      els.mobileSseDot.className = "mobile-dot is-err";
     };
     es.addEventListener("snapshot", (ev) => {
       const snap = JSON.parse(ev.data);
@@ -331,10 +457,13 @@
     es.addEventListener("job", (ev) => {
       const job = JSON.parse(ev.data);
       jobsMap.set(job.id, job);
+      updateFilterCounts();
       const existing = els.queueList.querySelector(`[data-job-id="${job.id}"]`);
-      const fresh = buildJobCard(job);
-      if (existing) existing.replaceWith(fresh);
-      else renderQueue();
+      if (existing && matchesFilter(job)) {
+        existing.replaceWith(buildJobCard(job));
+      } else {
+        renderQueue();
+      }
     });
     es.addEventListener("stats", (ev) => {
       renderStats(JSON.parse(ev.data));
@@ -358,24 +487,27 @@
     const url = els.urlInput.value.trim();
     if (!url) {
       toast("YouTube linkini daxil edin.", "err");
+      els.urlInput.focus();
       return;
     }
     els.fetchBtn.disabled = true;
-    els.fetchBtn.textContent = "Yüklənir…";
+    els.fetchBtn.classList.add("is-loading");
+    els.fetchBtn.querySelector(".btn-label").textContent = "Axtarılır…";
     try {
       const info = await api("/api/info", { method: "POST", body: JSON.stringify({ url }) });
       playlistEntries = info.entries || [];
       selectedIds = new Set(playlistEntries.map((x) => x.id));
       els.playlistTitle.textContent = info.title || "Video siyahısı";
-      els.playlistMeta.textContent = `${playlistEntries.length} video tapıldı`;
       els.playlistSection.hidden = playlistEntries.length === 0;
       renderPlaylist();
+      els.playlistSection.scrollIntoView({ behavior: "smooth", block: "start" });
       toast(`${playlistEntries.length} video siyahıya alındı.`, "ok");
     } catch (err) {
       toast(err.message, "err");
     } finally {
       els.fetchBtn.disabled = false;
-      els.fetchBtn.textContent = "Siyahını al";
+      els.fetchBtn.classList.remove("is-loading");
+      els.fetchBtn.querySelector(".btn-label").textContent = "Siyahını al";
     }
   });
 
@@ -383,9 +515,17 @@
     const url = els.urlInput.value.trim();
     if (!url) {
       toast("YouTube linkini daxil edin.", "err");
+      els.urlInput.focus();
       return;
     }
     await enqueueItems([{ id: "", title: url, url }]);
+  });
+
+  els.urlInput.addEventListener("input", updateUrlHint);
+  els.clearUrlBtn.addEventListener("click", () => {
+    els.urlInput.value = "";
+    updateUrlHint();
+    els.urlInput.focus();
   });
 
   els.pasteBtn.addEventListener("click", async () => {
@@ -393,12 +533,32 @@
       const txt = await navigator.clipboard.readText();
       if (txt) {
         els.urlInput.value = txt.trim();
+        updateUrlHint();
         toast("Link yapışdırıldı.", "ok");
       }
     } catch {
       toast("Clipboard icazəsi verilmədi — Ctrl+V ilə yapışdırın.", "err");
     }
   });
+
+  for (const btn of els.segBtns) {
+    btn.addEventListener("click", () => {
+      syncFormatUi(btn.dataset.format);
+      savePrefs();
+    });
+  }
+
+  for (const tab of els.filterTabs) {
+    tab.addEventListener("click", () => {
+      activeFilter = tab.dataset.filter;
+      for (const t of els.filterTabs) {
+        const active = t === tab;
+        t.classList.toggle("is-active", active);
+        t.setAttribute("aria-selected", String(active));
+      }
+      renderQueue();
+    });
+  }
 
   els.btnDownloadSelected.addEventListener("click", async () => {
     const chosen = playlistEntries.filter((x) => selectedIds.has(x.id));
@@ -439,7 +599,7 @@
     savePrefs();
   });
   els.formatSelect.addEventListener("change", () => {
-    syncQualityVisibility();
+    syncFormatUi(els.formatSelect.value);
     savePrefs();
   });
   els.qualitySelect.addEventListener("change", savePrefs);
@@ -447,10 +607,10 @@
 
   const prefs = loadPrefs();
   applyTheme(prefs.theme || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
-  if (prefs.format) els.formatSelect.value = prefs.format;
+  syncFormatUi(prefs.format || "mp4");
   if (prefs.quality) els.qualitySelect.value = prefs.quality;
   if (prefs.concurrency) els.concSelect.value = prefs.concurrency;
-  syncQualityVisibility();
+  updateUrlHint();
 
   checkHealth();
   connectSse();
