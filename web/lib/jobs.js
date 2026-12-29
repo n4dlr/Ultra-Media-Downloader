@@ -11,6 +11,19 @@ const DEFAULT_DOWNLOAD_ROOT = path.join(os.tmpdir(), "yt_ultra_downloader_web");
 const FILE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 
+function resolveYtDlp() {
+  const ext = process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp";
+  const localBin = path.join(__dirname, "..", "bin", ext);
+  try {
+    if (fs.existsSync(localBin) && fs.statSync(localBin).isFile()) {
+      return localBin;
+    }
+  } catch {
+    /* ignore */
+  }
+  return "yt-dlp";
+}
+
 function checkBinary(name, args = ["--version"]) {
   return new Promise((resolve) => {
     execFile(name, args, { timeout: 4000 }, (err, stdout) => {
@@ -190,9 +203,10 @@ class JobManager {
       title: job.title,
     });
 
+    const ytBin = resolveYtDlp();
     let child;
     try {
-      child = spawn("yt-dlp", args, { shell: false, stdio: ["ignore", "pipe", "pipe"] });
+      child = spawn(ytBin, args, { shell: false, stdio: ["ignore", "pipe", "pipe"] });
     } catch (err) {
       job.status = "error";
       job.error = `yt-dlp başladılmadı: ${err.message}`;
@@ -420,7 +434,8 @@ class JobManager {
         return;
       }
       const args = core.buildFetchArgs(check.url);
-      execFile("yt-dlp", args, { maxBuffer: 25 * 1024 * 1024, timeout: 60000 }, (err, stdout, stderr) => {
+      const ytBin = resolveYtDlp();
+      execFile(ytBin, args, { maxBuffer: 25 * 1024 * 1024, timeout: 60000 }, (err, stdout, stderr) => {
         if (err && !stdout) {
           const msg = String(stderr || err.message).split(/\r?\n/).filter(Boolean).pop() || "Məlumat alınmadı.";
           reject(new Error(msg));
@@ -436,4 +451,4 @@ class JobManager {
   }
 }
 
-module.exports = { JobManager, checkBinary };
+module.exports = { JobManager, checkBinary, resolveYtDlp };

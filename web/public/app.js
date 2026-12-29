@@ -537,9 +537,17 @@
     try {
       const info = await api("/api/info", { method: "POST", body: JSON.stringify({ url }) });
       playlistEntries = info.entries || [];
+      if (!playlistEntries.length) {
+        els.playlistSection.hidden = true;
+        toast(
+          "Heç bir video tapılmadı. Playlist gizli/boş ola bilər və ya yt-dlp versiyası köhnədir (yeniləyin: ./setup.sh).",
+          "err"
+        );
+        return;
+      }
       selectedIds = new Set(playlistEntries.map((x) => x.id));
       els.playlistTitle.textContent = info.title || "Video siyahısı";
-      els.playlistSection.hidden = playlistEntries.length === 0;
+      els.playlistSection.hidden = false;
       renderPlaylist();
       els.playlistSection.scrollIntoView({ behavior: "smooth", block: "start" });
       toast(`${playlistEntries.length} video siyahıya alındı.`, "ok");

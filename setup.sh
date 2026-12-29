@@ -27,7 +27,29 @@ else
 fi
 
 if command -v yt-dlp >/dev/null 2>&1; then
-  echo "[OK] yt-dlp $(yt-dlp --version)"
+  YT_VER="$(yt-dlp --version)"
+  YT_YEAR="$(echo "$YT_VER" | cut -d. -f1)"
+  echo "[OK] yt-dlp $YT_VER"
+  if [ "${YT_YEAR:-0}" -lt 2025 ] 2>/dev/null; then
+    echo "[DİQQƏT] Sistem yt-dlp versiyası köhnədir ($YT_VER). YouTube playlistlərini boş qaytara bilər."
+    if [ -t 0 ] && command -v curl >/dev/null 2>&1; then
+      read -r -p "Yeni standalone yt-dlp endirilsin (web/bin/yt-dlp)? [y/N]: " ANS
+      if [[ "$ANS" =~ ^[Yy]$ ]]; then
+        mkdir -p "$BIN_DIR"
+        OS="$(uname -s)"
+        case "$OS" in
+          Linux)  URL="https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux" ;;
+          Darwin) URL="https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos" ;;
+          *)      URL="" ;;
+        esac
+        if [ -n "$URL" ]; then
+          curl -fL "$URL" -o "$BIN_DIR/yt-dlp"
+          chmod +x "$BIN_DIR/yt-dlp"
+          echo "[OK] Yeni yt-dlp endirildi: $("$BIN_DIR/yt-dlp" --version)"
+        fi
+      fi
+    fi
+  fi
 else
   echo "[YOXDUR] yt-dlp tapılmadı."
   if [ -t 0 ] && command -v curl >/dev/null 2>&1; then

@@ -4,7 +4,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const core = require("./lib/core");
-const { JobManager, checkBinary } = require("./lib/jobs");
+const { JobManager, checkBinary, resolveYtDlp } = require("./lib/jobs");
 
 const PORT = Number.parseInt(process.env.PORT, 10) || 3000;
 const HOST = process.env.HOST || "127.0.0.1";
@@ -75,7 +75,7 @@ async function handleApi(req, res, urlObj) {
 
   if (method === "GET" && pathname === "/api/health") {
     const [ytdlp, ffmpeg, deno] = await Promise.all([
-      checkBinary("yt-dlp", ["--version"]),
+      checkBinary(resolveYtDlp(), ["--version"]),
       checkBinary("ffmpeg", ["-version"]),
       checkBinary("deno", ["--version"]),
     ]);
