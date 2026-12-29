@@ -7,8 +7,8 @@ const os = require("node:os");
 const path = require("node:path");
 const core = require("./core");
 
-const DEFAULT_DOWNLOAD_ROOT = path.join(os.tmpdir(), "yt_ultra_downloader_web");
-const FILE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const DEFAULT_DOWNLOAD_ROOT = path.join(os.homedir(), "Downloads", "YouTube Ultra");
+const FILE_TTL_MS = 30 * 60 * 1000; // 30 minutes (for cleanup of stale queue entries)
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 
 function resolveYtDlp() {
@@ -40,13 +40,30 @@ function checkBinary(name, args = ["--version"]) {
 class JobManager {
   constructor(downloadRoot = DEFAULT_DOWNLOAD_ROOT) {
     this.downloadRoot = downloadRoot;
-    fs.mkdirSync(this.downloadRoot, { recursive: true });
+    try {
+      fs.mkdirSync(this.downloadRoot, { recursive: true });
+    } catch {
+      this.downloadRoot = path.join(os.tmpdir(), "yt_ultra_downloader_web");
+      fs.mkdirSync(this.downloadRoot, { recursive: true });
+    }
     this.jobs = new Map();
     this.processes = new Map();
     this.concurrency = 2;
     this.sseClients = new Set();
     this.cleanupTimer = setInterval(() => this.cleanupExpired(), CLEANUP_INTERVAL_MS);
     if (this.cleanupTimer.unref) this.cleanupTimer.unref();
+  }
+
+  setDownloadRoot(rawDir) {
+    const check = core.resolveOutputDir(rawDir, this.downloadRoot);
+    if (!check.ok) return check;
+    try {
+      fs.mkdirSync(check.dir, { recursive: true });
+      this.downloadRoot = check.dir;
+      return { ok: true, dir: this.downloadRoot };
+    } catch (err) {
+      return { ok: false, error: `Qovluq yaradılmadı: ${err.message}` };
+    }
   }
 
   addSseClient(res) {
@@ -95,6 +112,9 @@ class JobManager {
       error: job.error,
       fileName: job.fileName,
       fileSize: job.fileSize,
+      index: job.index || null,
+      prefix: job.prefix || "",
+      dir: job.dir,
       createdAt: job.createdAt,
       finishedAt: job.finishedAt,
     };
@@ -117,6 +137,7 @@ class JobManager {
 
     return {
       concurrency: this.concurrency,
+      downloadRoot: this.downloadRoot,
       stats: { total, completed, failed, active, avgPercent },
       jobs,
     };
@@ -130,18 +151,44 @@ class JobManager {
   enqueue(items, options = {}) {
     const opts = core.normalizeOptions(options);
     this.concurrency = opts.concurrency;
-    const created = [];
 
-    for (const item of items) {
+    if (options.outputDir) {
+      const dirRes = this.setDownloadRoot(options.outputDir);
+      if (!dirRes.ok) {
+        return { error: dirRes.error, created: [] };
+      }
+    }
+
+    const useNumbering = options.numberPrefix !== false;
+    const rawPlaylistTitle = typeof options.playlistTitle === "string" ? options.playlistTitle.trim() : "";
+    const targetDir = rawPlaylistTitle && items.length > 1
+      ? path.join(this.downloadRoot, core.sanitizeFilename(rawPlaylistTitle, "Playlist"))
+      : this.downloadRoot;
+    fs.mkdirSync(targetDir, { recursive: true });
+
+    const maxIndex = items.reduce(
+      (max, item, i) => Math.max(max, Number.parseInt(item.index, 10) || i + 1),
+      items.length
+    );
+    const padWidth = String(maxIndex).length >= 2 ? String(maxIndex).length : 2;
+    const created = [];
+    const baseTime = Date.now();
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
       const check = core.validateYouTubeUrl(item.url);
       if (!check.ok) continue;
 
       const id = crypto.randomBytes(6).toString("hex");
-      const dir = path.join(this.downloadRoot, id);
-      fs.mkdirSync(dir, { recursive: true });
+      const seqNum = Number.parseInt(item.index, 10) || i + 1;
+      const prefix = useNumbering && (items.length > 1 || Number.isInteger(Number.parseInt(item.index, 10)))
+        ? `${String(seqNum).padStart(padWidth, "0")} -`
+        : "";
 
       const job = {
         id,
+        index: seqNum,
+        prefix,
         videoId: String(item.id || id),
         title: String(item.title || "YouTube Video"),
         url: check.url,
@@ -155,11 +202,11 @@ class JobManager {
         speed: "",
         eta: "",
         error: "",
-        dir,
+        dir: targetDir,
         filePath: "",
         fileName: "",
         fileSize: 0,
-        createdAt: Date.now(),
+        createdAt: baseTime + i,
         finishedAt: null,
       };
 
@@ -201,6 +248,7 @@ class JobManager {
       quality: job.quality,
       outputDir: job.dir,
       title: job.title,
+      prefix: job.prefix || "",
     });
 
     const ytBin = resolveYtDlp();
@@ -391,7 +439,6 @@ class JobManager {
     if (!job) return false;
     this.cancelJob(id);
     this.jobs.delete(id);
-    fs.rm(job.dir, { recursive: true, force: true }, () => {});
     this.broadcast("snapshot", this.getSnapshot());
     return true;
   }
@@ -400,7 +447,6 @@ class JobManager {
     for (const [id, job] of Array.from(this.jobs.entries())) {
       if (job.status === "completed" || job.status === "cancelled" || job.status === "error") {
         this.jobs.delete(id);
-        fs.rm(job.dir, { recursive: true, force: true }, () => {});
       }
     }
     this.broadcast("snapshot", this.getSnapshot());
@@ -414,12 +460,14 @@ class JobManager {
   }
 
   cleanupExpired() {
+    // Keep downloaded files safe inside the user's target folder.
+    // Only clear stale finished entries older than 6 hours from the UI list.
     const now = Date.now();
+    const maxAge = 6 * 60 * 60 * 1000;
     let changed = false;
     for (const [id, job] of Array.from(this.jobs.entries())) {
-      if (job.finishedAt && now - job.finishedAt > FILE_TTL_MS) {
+      if (job.finishedAt && now - job.finishedAt > maxAge) {
         this.jobs.delete(id);
-        fs.rm(job.dir, { recursive: true, force: true }, () => {});
         changed = true;
       }
     }

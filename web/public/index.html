@@ -138,6 +138,34 @@
           </div>
         </div>
 
+        <div class="dest-box">
+          <div class="dest-head">
+            <label for="dest-input" class="dest-label">Hədəf qovluq <span class="muted small">(birbaşa buraya yüklənir)</span></label>
+            <div class="dest-presets" id="dest-presets">
+              <button type="button" class="preset-chip" data-preset="downloads">Downloads</button>
+              <button type="button" class="preset-chip" data-preset="desktop">Desktop</button>
+              <button type="button" class="preset-chip" data-preset="music">Music</button>
+              <button type="button" class="preset-chip" data-preset="videos">Videos</button>
+            </div>
+          </div>
+          <div class="dest-row">
+            <input
+              type="text"
+              id="dest-input"
+              class="input mono"
+              placeholder="~/Downloads/YouTube Ultra"
+              aria-label="Hədəf qovluq yolu"
+              spellcheck="false"
+            >
+            <button type="button" class="btn btn-secondary" id="btn-save-dest">Saxla</button>
+            <button type="button" class="btn btn-ghost" id="btn-open-dest">Qovluğu aç</button>
+          </div>
+          <label class="toggle-line">
+            <input type="checkbox" id="chk-number-prefix" checked>
+            <span>Playlist sırası ilə nömrələ (<strong>01 -</strong>, <strong>02 -</strong>, ...) və ayrı qovluğa yığ</span>
+          </label>
+        </div>
+
         <div class="action-row">
           <button type="submit" class="btn btn-primary" id="btn-fetch">
             <span class="btn-spinner" aria-hidden="true"></span>
@@ -243,7 +271,7 @@
   </main>
 
   <footer class="container footer muted small">
-    <span>Yalnız şəxsi və ya icazəli məzmun üçün istifadə edin. Hazır fayllar serverdə müvəqqəti saxlanılır və 30 dəqiqə sonra avtomatik silinir.</span>
+    <span>Yalnız şəxsi və ya icazəli məzmun üçün istifadə edin. Fayllar birbaşa seçdiyiniz hədəf qovluğa ardıcıl saxlanılır və avtomatik silinmir.</span>
   </footer>
 
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>

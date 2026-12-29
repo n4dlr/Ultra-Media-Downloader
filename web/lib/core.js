@@ -1,5 +1,6 @@
 "use strict";
 
+const os = require("node:os");
 const path = require("node:path");
 
 const ALLOWED_HOSTS = new Set([
@@ -96,10 +97,30 @@ function buildFetchArgs(url) {
   ];
 }
 
-function buildDownloadArgs({ url, format, quality, outputDir, title }) {
+function resolveOutputDir(rawDir, fallbackDir = path.join(os.homedir(), "Downloads", "YouTube Ultra")) {
+  if (typeof rawDir !== "string" || !rawDir.trim()) {
+    return { ok: true, dir: path.resolve(fallbackDir) };
+  }
+  const trimmed = rawDir.trim();
+  if (trimmed.includes("\0")) {
+    return { ok: false, error: "Qovluq yolunda icazəsiz simvol var." };
+  }
+  if (trimmed.length > 512) {
+    return { ok: false, error: "Qovluq yolu həddindən artıq uzundur." };
+  }
+  const expanded = trimmed === "~"
+    ? os.homedir()
+    : trimmed.startsWith("~/") || trimmed.startsWith("~\\")
+      ? path.join(os.homedir(), trimmed.slice(2))
+      : trimmed;
+  return { ok: true, dir: path.resolve(expanded) };
+}
+
+function buildDownloadArgs({ url, format, quality, outputDir, title, prefix = "" }) {
   const opts = normalizeOptions({ format, quality });
   const safeBase = sanitizeFilename(title, "%(title).120B");
-  const template = path.join(outputDir, `${safeBase} [%(id)s].%(ext)s`);
+  const safePrefix = prefix ? sanitizeFilename(prefix, "").trim() + " " : "";
+  const template = path.join(outputDir, `${safePrefix}${safeBase} [%(id)s].%(ext)s`);
 
   const args = [
     "--newline",
@@ -159,6 +180,7 @@ function parsePlaylistJson(jsonText, fallbackUrl = "") {
           : "");
 
     entries.push({
+      index: entries.length + 1,
       id: id || String(entries.length + 1),
       title: String(item.title || `Video ${entries.length + 1}`),
       url,
@@ -235,6 +257,7 @@ module.exports = {
   validateYouTubeUrl,
   normalizeOptions,
   sanitizeFilename,
+  resolveOutputDir,
   buildFetchArgs,
   buildDownloadArgs,
   parsePlaylistJson,

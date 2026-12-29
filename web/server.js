@@ -2,7 +2,9 @@
 
 const http = require("node:http");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { spawn } = require("node:child_process");
 const core = require("./lib/core");
 const { JobManager, checkBinary, resolveYtDlp } = require("./lib/jobs");
 
@@ -112,6 +114,59 @@ async function handleApi(req, res, urlObj) {
     return;
   }
 
+  if (method === "GET" && pathname === "/api/config") {
+    const home = os.homedir();
+    sendJson(res, 200, {
+      downloadRoot: manager.downloadRoot,
+      presets: {
+        downloads: path.join(home, "Downloads", "YouTube Ultra"),
+        desktop: path.join(home, "Desktop", "YouTube Ultra"),
+        music: path.join(home, "Music", "YouTube Ultra"),
+        videos: path.join(home, "Videos", "YouTube Ultra"),
+      },
+    });
+    return;
+  }
+
+  if (method === "POST" && pathname === "/api/config") {
+    const body = await readJsonBody(req);
+    const result = manager.setDownloadRoot(body.downloadRoot);
+    if (!result.ok) {
+      sendJson(res, 400, { error: result.error });
+      return;
+    }
+    sendJson(res, 200, { ok: true, downloadRoot: result.dir });
+    return;
+  }
+
+  if (method === "POST" && pathname === "/api/open-folder") {
+    const body = await readJsonBody(req);
+    const target = body.dir
+      ? core.resolveOutputDir(body.dir, manager.downloadRoot)
+      : { ok: true, dir: manager.downloadRoot };
+    if (!target.ok) {
+      sendJson(res, 400, { error: target.error });
+      return;
+    }
+    if (!fs.existsSync(target.dir)) {
+      fs.mkdirSync(target.dir, { recursive: true });
+    }
+    const opener =
+      process.platform === "win32"
+        ? "explorer"
+        : process.platform === "darwin"
+          ? "open"
+          : "xdg-open";
+    try {
+      const child = spawn(opener, [target.dir], { detached: true, stdio: "ignore", shell: false });
+      child.unref();
+      sendJson(res, 200, { ok: true, dir: target.dir });
+    } catch (err) {
+      sendJson(res, 500, { error: `Qovluq açılmadı: ${err.message}` });
+    }
+    return;
+  }
+
   if (method === "GET" && pathname === "/api/jobs") {
     sendJson(res, 200, manager.getSnapshot());
     return;
@@ -141,6 +196,10 @@ async function handleApi(req, res, urlObj) {
       return;
     }
     const created = manager.enqueue(items, body.options || {});
+    if (created && created.error) {
+      sendJson(res, 400, { error: created.error });
+      return;
+    }
     if (!created.length) {
       sendJson(res, 400, { error: "Heç bir etibarlı YouTube linki tapılmadı." });
       return;

@@ -7,6 +7,7 @@ const {
   validateYouTubeUrl,
   normalizeOptions,
   sanitizeFilename,
+  resolveOutputDir,
   buildFetchArgs,
   buildDownloadArgs,
   parsePlaylistJson,
@@ -156,6 +157,29 @@ test("parseProgressLine extracts download percentage, destination and already do
   assert.deepEqual(a, { type: "file", filePath: "/tmp/out/old.mp4", already: true });
 
   assert.equal(parseProgressLine("unrelated output"), null);
+});
+
+test("resolveOutputDir resolves valid paths and rejects null bytes", () => {
+  const ok = resolveOutputDir("~/Downloads/MyVideos");
+  assert.equal(ok.ok, true);
+  assert.ok(ok.dir.endsWith("Downloads/MyVideos") || ok.dir.endsWith("Downloads\\MyVideos"));
+
+  const bad = resolveOutputDir("/tmp/bad\0path");
+  assert.equal(bad.ok, false);
+});
+
+test("buildDownloadArgs supports sequential prefix before title", () => {
+  const args = buildDownloadArgs({
+    url: "https://www.youtube.com/watch?v=abc",
+    format: "mp4",
+    quality: "1080",
+    outputDir: "/tmp/pl",
+    title: "Linux Dersi",
+    prefix: "01 -",
+  });
+  const outIdx = args.indexOf("-o");
+  assert.ok(outIdx !== -1);
+  assert.ok(args[outIdx + 1].includes("01 - Linux Dersi"));
 });
 
 test("getMimeType maps known extensions and falls back", () => {
