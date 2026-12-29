@@ -24,6 +24,20 @@ Sıfır xarici dependency — yalnız daxili Node.js modulları (`node:http`, `n
 
 ### İşə salma
 
+**Avtomatik skriptlərlə (tövsiyə olunur):**
+
+- **Linux / macOS:**
+  ```bash
+  chmod +x setup.sh start.sh
+  ./setup.sh    # Node.js, yt-dlp, ffmpeg və testləri yoxlayır (lazımsa standalone yt-dlp endirir)
+  ./start.sh    # Serveri işə salıb brauzerdə açır (brauzeri açmamaq üçün: NO_OPEN=1 ./start.sh)
+  ```
+- **Windows:**
+  - Əvvəlcə `setup.bat` faylını işə salın
+  - Sonra `start.bat` ilə serveri başladın
+
+**Əl ilə:**
+
 ```bash
 cd web
 npm start
