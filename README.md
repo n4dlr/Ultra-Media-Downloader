@@ -1,174 +1,167 @@
-# 🎬 YouTube to MP3 / MP4 & Playlist Installer (v4.0 Web + v3.0 Desktop)
+<div align="center">
 
-YouTube videolarını və playlistlərini **MP4**, **MP3** və ya **WAV** formatında yükləyən iki variantlı layihə:
+# 🎬 YouTube to MP3 / MP4 & Playlist Installer
 
-- **v4.0 Web (`web/`)** — **Node.js + HTML/CSS/JS** tam veb tətbiq. Python tələb etmir (standalone `yt-dlp` binary + `ffmpeg` ilə işləyir), **`npm install` lazım deyil**.
-- **v3.0 Desktop (`full_youtube_playlist_installer.py`)** — **Python + Tkinter** klassik masaüstü tətbiqi.
+**YouTube videolarını və bütün playlistləri MP4, MP3 və ya WAV formatında — birbaşa hədəf qovluğa, ardıcıl nömrələnmiş şəkildə və maksimum paralel sürətlə yüklə.**
 
----
+![Version](https://img.shields.io/badge/version-v4.0_Web_%2B_v3.0_Desktop-ef4444?style=for-the-badge)
+![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=node.js&logoColor=white)
+![Dependencies](https://img.shields.io/badge/npm_dependencies-0-38bdf8?style=for-the-badge)
+![Tests](https://img.shields.io/badge/tests-12%2F12_PASS-10b981?style=for-the-badge)
+![Python](https://img.shields.io/badge/Python-3.10%2B_Tkinter-3776ab?style=for-the-badge&logo=python&logoColor=white)
 
-## 🌐 v4.0 Web Tətbiqi (`web/`)
-
-Sıfır xarici dependency — yalnız daxili Node.js modulları (`node:http`, `node:child_process`, `node:fs`, `node:crypto`).
-
-### Tələblər (v4.0 Web)
-
-| Proqram | Qeyd |
-|---|---|
-| **Node.js 18+** | `web/` serverini işə salmaq üçün |
-| **`yt-dlp`** | Rəsmi standalone binary (`yt-dlp.exe` / `yt-dlp_linux`) ilə **Python quraşdırmadan** işləyir |
-| **`ffmpeg`** | `1080p+` video+səs birləşdirmə və `MP3`/`WAV` çevirmə üçün |
-
-> **Niyə sırf JS kitabxanası (`youtubei.js`, `@distube/ytdl-core`) əvəzinə `yt-dlp`?**
-> YouTube şifrələmə/signature mexanizmini tez-tez dəyişir və JS kitabxanalarında `403 Forbidden` / extraction xətaları daha tez baş verir. `yt-dlp` bu dəyişikliklərə ən tez yenilənən alətdir (`yt-dlp -U`) və standalone binary kimi Python olmadan da işləyir.
-
-### İşə salma
-
-**Avtomatik skriptlərlə (tövsiyə olunur):**
-
-- **Linux / macOS:**
-  ```bash
-  chmod +x setup.sh start.sh
-  ./setup.sh    # Node.js, yt-dlp, ffmpeg və testləri yoxlayır (lazımsa standalone yt-dlp endirir)
-  ./start.sh    # Serveri işə salıb brauzerdə açır (brauzeri açmamaq üçün: NO_OPEN=1 ./start.sh)
-  ```
-- **Windows:**
-  - Əvvəlcə `setup.bat` faylını işə salın
-  - Sonra `start.bat` ilə serveri başladın
-
-**Əl ilə:**
-
-```bash
-cd web
-npm start
-```
-
-Sonra brauzerdə açın: `http://127.0.0.1:3000`
-
-### Web xüsusiyyətləri
-
-- **Seqmentli format seçimi:** **MP4 Video** (`best` / `1080p` / `720p` / `480p` / `360p`), **MP3 Audio**, **WAV**
-- **Ağıllı link sahəsi:** yapışdır (`Clipboard`), təmizlə (`×`) və canlı link aşkarlaması (tək video / playlist / xətalı URL)
-- **Dinamik paralel yükləmə (`Maks (N)`):** playlist yükləndikdə paralel axın sayı avtomatik playlistdəki (və ya seçilmiş) video sayına qədər genişlənir (təhlükəsizlik limiti: **`MAX_CONCURRENCY = 200`**)
-- **Canlı SSE növbə:** real vaxtda faiz, sürət, ETA, shimmer proqres zolağı və **Hamısı / Aktiv / Hazır / Xəta** filtr tabları
-- **Playlist önizləmə:** axtarış, `Hamısını seç`, `Heç birini`, `Tərsinə çevir`, `X / Y seçilib` sayğacı
-- **Tam idarəetmə:** Pauza (`SIGSTOP`), Davam et (`SIGCONT`), Ləğv et (`SIGTERM`), Yenidən cəhd et, Sil, Faylı brauzerdən endir
-- **Responsiv dizayn:** `320px–1920px` arası üfüqi scroll-suz, tünd / açıq tema, `localStorage` ayarları, `prefers-reduced-motion` dəstəyi
-
-### Təhlükəsizlik qeydləri
-
-- `spawn('yt-dlp', args, { shell: false })` — komanda inyeksiyasının qarşısı alınır, URL-dən əvvəl `--` ayrıcısı verilir
-- Yalnız `youtube.com` / `youtu.be` / `music.youtube.com` domenlərinə icazə verilir (SSRF qoruması); etibarsız URL HTTP `400` qaytarır
-- Statik fayl xidmətində path traversal qoruması var
-- İnterfeys `textContent` / `createElement` istifadə edir (XSS riskini azaldır)
-- Server standart olaraq yalnız `127.0.0.1` üzərində dinləyir; hazır fayllar 30 dəqiqə sonra avtomatik silinir
-
-### Web testləri
-
-```bash
-cd web
-npm test
-```
-
-Hazırda **10/10 unit test** (`node:test`) keçir.
+</div>
 
 ---
 
-## 🖥️ v3.0 Masaüstü Tətbiqi (Python + Tkinter)
+## ✨ Niyə bu layihə?
 
-### ✨ Xüsusiyyətlər
+İki hazır versiya bir repoda — istəsən müasir **brauzer interfeysi (`v4.0 Web`)**, istəsən klassik **masaüstü proqram (`v3.0 Desktop`)** istifadə et:
 
-- Tək video və playlist dəstəyi
-- MP4 (ən yaxşı / 1080p / 720p / 480p), MP3, WAV
-- 1-10 paralel yükləmə
-- Hər video üçün faiz, sürət və qalan vaxt; ümumi proqres
-- Pauza / davam et / dayandır (yarımçıq fayl davam etdirilir)
-- Uğursuz videoları “Yüklə” ilə yenidən cəhd etmək
-- Adaptiv interfeys: pəncərə daraldıqda düymələr yeni sətrə keçir, əlavə sütunlar gizlənir
-- Açıq və tünd rejim, ayarların yadda saxlanması
+| Xüsusiyyət | 🌐 v4.0 Web (`web/`) | 🖥️ v3.0 Desktop (`.py`) |
+|---|---|---|
+| **Texnologiya** | Node.js + HTML/CSS/JS | Python 3.10+ + Tkinter |
+| **Xarici dependency** | **0 (`npm install` lazım deyil)** | Standart kitabxana |
+| **Python tələbi** | **Xeyr** (standalone `yt-dlp` binary ilə) | Bəli |
+| **Birbaşa hədəf qovluq** | `Qovluq seç…` (native dialog) + `Downloads / Desktop / Music / Videos` | Qovluq seçici |
+| **Ardıcıl nömrələmə** | `01 -`, `02 -`, ... + ayrı playlist qovluğu | Var |
+| **Paralel yükləmə** | **Dinamik `Maks (N)`** (playlist sayına qədər, maks. 200) | 1–10 |
+| **Canlı proqres** | **SSE** + faiz, sürət, ETA, filtr tabları | Tkinter cədvəli |
+| **Tema & Responsiv** | Tünd / Açıq, `320px–1920px` mobil-dostu | Tünd / Açıq |
 
-## 📋 Tələblər
+---
 
-| Proqram | Qeyd |
-|---|---|
-| Python 3.10+ | Tkinter ilə |
-| ffmpeg | Birləşdirmə və çevirmə üçün mütləqdir |
-| Deno | yt-dlp-nin YouTube-u tam dəstəkləməsi üçün tövsiyə olunur |
-| yt-dlp | Tapılmasa, proqram ilk istifadədə rəsmi buraxılışdan endirir |
+## 🚀 Tez başlanğıc (1 dəqiqəyə işə sal)
 
-## 🚀 Qurma
-
-**Windows (PowerShell)**
-
-```powershell
-winget install Python.Python.3.12
-winget install Gyan.FFmpeg
-winget install DenoLand.Deno
-```
-
-**Ubuntu / Debian / Linux Mint**
-
-```bash
-sudo apt update
-sudo apt install python3 python3-tk ffmpeg git
-```
-
-**Fedora** (ffmpeg üçün RPM Fusion lazım ola bilər): `sudo dnf install python3 python3-tkinter ffmpeg git`
-
-**Arch**: `sudo pacman -S python tk ffmpeg git deno`
-
-**macOS**: `brew install python python-tk ffmpeg deno`
-
-Linux üçün Deno: [rəsmi təlimat](https://docs.deno.com/runtime/getting_started/installation/).
-
-## ▶️ İşə salma
+### Linux / macOS
 
 ```bash
 git clone https://github.com/n4dlr/Youtube-PlayList-Installer
 cd Youtube-PlayList-Installer
-python3 full_youtube_playlist_installer.py
+chmod +x setup.sh start.sh
+
+./setup.sh    # Node.js, yt-dlp, ffmpeg yoxlayır (köhnə/yoxdursa standalone yt-dlp endirir) & testləri işə salır
+./start.sh    # Serveri başladıb brauzerdə http://127.0.0.1:3000 açır
 ```
 
-Windows-da `python3` əvəzinə `python` yazın.
+> Brauzeri avtomatik açmamaq üçün: `NO_OPEN=1 ./start.sh`
 
-## 🖱️ İstifadə
+### Windows
 
-1. Linki yapışdırın.
-2. Format, keyfiyyət, paralel sayı və qovluğu seçin.
-3. **Siyahını al** ilə videolara baxın və ya birbaşa **Yüklə** basın.
+1. **`setup.bat`** faylını işə sal (`Node.js`, `yt-dlp`, `ffmpeg` yoxlayır və testləri işə salır).
+2. **`start.bat`** ilə serveri başlat və brauzerdə `http://127.0.0.1:3000` aç.
+
+### Əl ilə (yalnız Web)
+
+```bash
+cd web
+npm start     # http://127.0.0.1:3000
+```
+
+---
+
+## 🌟 v4.0 Web — Əsas imkanlar
+
+- 🎯 **Birbaşa hədəf qovluq:** Standart olaraq `~/Downloads/YouTube Ultra` qovluğuna yükləyir. İstəsən **`Qovluq seç…`** düyməsi ilə sistem pəncərəsindən (`zenity` / `kdialog` / `osascript` / PowerShell) və ya **`Downloads / Desktop / Music / Videos`** presetləri ilə qovluğu seç, **`Qovluğu aç`** ilə birbaşa fayl menecerində aç.
+- 🔢 **Playlist sırası ilə avtomatik nömrələmə:** Playlist videoları `<Hədəf qovluq>/<Playlist adı>/` alt qovluğuna yığılır və fayllar **`01 - Başlıq [id].mp4`**, **`02 - ...`** şəklində ardıcıl adlanır (100+ videoda `001 -`, `002 -`). İstəməsən işarəni söndürə bilərsən.
+- ⚡ **Dinamik paralel yükləmə (`Maks (N)`):** Playlist açılanda paralel axın seçimi avtomatik playlistdəki (və ya seçilmiş) video sayına qədər genişlənir (təhlükəsizlik limiti: **`200`**).
+- 🎚️ **Seqmentli format seçimi:** **MP4 Video** (`best` / `1080p` / `720p` / `480p` / `360p`), **MP3 Audio**, **WAV**.
+- 🔎 **Ağıllı link sahəsi & önizləmə:** Clipboard yapışdırma, təmizləmə (`×`), canlı URL aşkarlaması (tək video / playlist / xətalı link), siyahıda axtarış, `Hamısını seç / Heç birini / Tərsinə çevir`.
+- 📡 **Canlı SSE növbə:** Real vaxtda faiz, sürət, ETA, shimmer proqres zolağı, **Hamısı / Aktiv / Hazır / Xəta** filtr tabları, **Pauza / Davam et / Ləğv et / Yenidən cəhd et / Sil**.
+- 💾 **Fayllar təhlükəsizdir:** Yüklənən fayllar hədəf qovluqda qalır və avtomatik silinmir (`Sil` / `Bitənləri təmizlə` yalnız UI siyahısını təmizləyir).
+
+### Real sınaq nümunəsi
+
+8 videolu real `Linux Eğitimi` playlisti (`yt-dlp 2026.12.12`, `8` paralel axın):
+
+```text
+/home/user/Downloads/YouTube Ultra/Linux Eğitimi/
+├── 01 - İşletim Sistemi Nedir_ [nobGId6vsdM].mp4
+├── 02 - What is Kali Linux and Virtualization_ [X9Y5hp29Qys].mp4
+├── 03 - VirtualBox ve Kali Linux Kurulumu [J8mL8dJHn9o].mp4
+├── 04 - Kali Linux Güncelleme (Update) [DANqtBxHims].mp4
+├── 05 - Sıfırdan İleri Seviyeye Linux Öğreniyoruz _ Linux Ders-1 [ef2PCd-DXZY].mp4
+├── 06 - Sıfırdan İleri Seviyeye Linux Öğreniyoruz _ Linux Ders-2 [3m57ueKQ8Cs].mp4
+├── 07 - Learning Linux from Scratch to Advanced _ Linux Lesson-3 [W58RlyWnlX8].mp4
+└── 08 - We Are Learning Linux From Scratch to Advanced _ Linux Lesson-4 [iV8DwNzvhwI].mp4
+```
+
+Nəticə: **`8/8` hazır (`100%`, `0` xəta)**.
+
+---
+
+## 📋 Tələblər
+
+| Alət | v4.0 Web | v3.0 Desktop | Qeyd |
+|---|---|---|---|
+| **Node.js 18+** | Lazımdır | Xeyr | Daxili `node:http`, `node:test`, `node:child_process` |
+| **`yt-dlp`** | Lazımdır | Avtomatik endirilir | Standalone binary (`web/bin/yt-dlp`) ilə Python tələb etmir |
+| **`ffmpeg`** | Lazımdır | Lazımdır | `1080p+` video+səs birləşdirmə və `MP3`/`WAV` çevirmə |
+| **Python 3.10+ / Tkinter** | Xeyr | Lazımdır | Yalnız `full_youtube_playlist_installer.py` üçün |
+
+> **Niyə sırf JS kitabxanaları (`youtubei.js`, `@distube/ytdl-core`) əvəzinə `yt-dlp`?**
+> YouTube şifrələmə/signature mexanizmini tez-tez dəyişir və JS kitabxanalarında `403 Forbidden` xətaları daha tez çıxır. `yt-dlp` ən tez yenilənən alətdir və standalone binary kimi Python olmadan da işləyir.
+
+---
+
+## 🔒 Təhlükəsizlik
+
+- `spawn(ytBin, args, { shell: false })` — komanda inyeksiyasının qarşısı alınır, URL-dən əvvəl həmişə `--` ayrıcısı verilir.
+- Yalnız **`youtube.com`**, **`youtu.be`**, **`music.youtube.com`** domenlərinə icazə verilir (SSRF qoruması); etibarsız linklər HTTP `400` qaytarır.
+- Statik fayl xidmətində path traversal qoruması var.
+- İnterfeys `createElement` / `textContent` istifadə edir (XSS riskini azaldır).
+- Server standart olaraq yalnız **`127.0.0.1`** (lokal) ünvanında dinləyir.
+
+---
 
 ## 🛠️ Problemlərin həlli
 
 | Problem | Həll |
 |---|---|
-| `No module named tkinter` | `sudo apt install python3-tk` |
-| `ffmpeg tapılmadı` | ffmpeg qurun və terminalı yenidən açın |
-| Videolar xəta verir | yt-dlp-ni yeniləyin (`yt-dlp -U` və ya paket meneceri), Deno qurun |
-| Köhnə yt-dlp (apt) | `pipx install yt-dlp` istifadə edin |
+| Playlist boş gəlir (`0 video`) | Sistem `yt-dlp` versiyası köhnədir (məs. `2024.*`). `./setup.sh` işə salıb yeni standalone `web/bin/yt-dlp` endirin. |
+| `API ünvanı tapılmadı` | Yeniləmədən sonra köhnə server prosesi işləyir: terminalda `Ctrl+C` edib `./start.sh` ilə yenidən başladın və brauzerdə `Ctrl+Shift+R` edin. |
+| `ffmpeg tapılmadı` | Linux: `sudo apt install ffmpeg` · macOS: `brew install ffmpeg` · Windows: `winget install Gyan.FFmpeg` |
+| `No module named tkinter` (v3.0) | `sudo apt install python3-tk` |
 
-Log, ayarlar və avtomatik endirilən yt-dlp: `~/.yt_ultra_downloader/`.
+---
 
-## 📁 Struktur
+## 📁 Layihə strukturu
 
+```text
+Youtube-PlayList-Installer/
+├── setup.sh / start.sh              # Linux & macOS setup və başlatma
+├── setup.bat / start.bat            # Windows setup və başlatma
+├── web/                             # v4.0 Web (Node.js + HTML/CSS/JS)
+│   ├── server.js                    # HTTP, SSE, /api/config, /api/pick-folder, /api/open-folder
+│   ├── lib/
+│   │   ├── core.js                  # URL validator, arg builder, parser, resolveOutputDir
+│   │   └── jobs.js                  # Paralel yükləmə meneceri & resolveYtDlp()
+│   ├── public/
+│   │   ├── index.html               # Responsiv UI
+│   │   ├── styles.css               # Tünd/Açıq tema, ambient & shimmer stilləri
+│   │   └── app.js                   # SSE client, playlist & növbə idarəetməsi
+│   ├── test/core.test.js            # Node.js unit testləri (12/12 PASS)
+│   └── bin/yt-dlp                   # İstəyə bağlı lokal standalone binary (.gitignore)
+├── full_youtube_playlist_installer.py   # v3.0 Desktop (Python + Tkinter)
+├── core.py                              # Python yükləmə məntiqi
+├── tests/test_core.py                   # Python testlər
+└── requirements.txt
 ```
-web/
-  server.js                          # HTTP + SSE API server
-  lib/core.js                        # URL yoxlama, arg builder, parser
-  lib/jobs.js                        # Paralel yükləmə meneceri
-  public/                            # HTML, CSS, JavaScript UI
-  test/core.test.js                  # Node.js unit testlər
-full_youtube_playlist_installer.py   # Python masaüstü interfeys
-core.py                              # Python yt-dlp və yükləmə məntiqi
-tests/test_core.py                   # Python testlər
-requirements.txt
-```
+
+---
 
 ## 🧪 Testlər
 
 ```bash
+# v4.0 Web (Node.js)
+cd web && npm test
+
+# v3.0 Desktop (Python)
 python3 -m unittest discover -s tests -v
 ```
 
-## ⚠️ Məsuliyyət
+---
+
+## ⚠️ Məsuliyyət qeydi
 
 Yalnız öz məzmununuzu və ya yükləməyə icazəniz olan məzmunu yükləyin. YouTube-un xidmət şərtlərinə və müəllif hüquqlarına əməl edin.
