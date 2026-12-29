@@ -1,0 +1,7 @@
+# Ensure GitHub Linguist detects all project languages accurately
+*.js linguist-detectable=true
+*.css linguist-detectable=true
+*.html linguist-detectable=true
+*.py linguist-detectable=true
+*.sh linguist-detectable=true
+*.bat linguist-detectable=true
