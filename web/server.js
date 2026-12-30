@@ -4,10 +4,12 @@ const http = require("node:http");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { spawn, execFile } = require("node:child_process");
 const core = require("./lib/core");
 const providers = require("./lib/providers");
 const converter = require("./lib/converter");
+const whatsapp = require("./lib/whatsapp");
 const { resolveYtDlp, resolveGalleryDl } = require("./lib/providers/common");
 const { JobManager, checkBinary } = require("./lib/jobs");
 const { version } = require("./package.json");
@@ -64,7 +66,7 @@ function validateRequestSecurity(req, { bindHost = HOST, port = PORT, pathname =
       .toLowerCase()
       .split(";")[0]
       .trim();
-    const allowMultipart = pathname === "/api/convert" && ct === "multipart/form-data";
+    const allowMultipart = (pathname === "/api/convert" || pathname === "/api/whatsapp/status") && ct === "multipart/form-data";
     if (!allowMultipart && ct !== "application/json") {
       return {
         ok: false,
@@ -78,6 +80,8 @@ function validateRequestSecurity(req, { bindHost = HOST, port = PORT, pathname =
 }
 
 const manager = new JobManager(undefined, { cookiesEnabled: COOKIE_FEATURES_ENABLED });
+const whatsappBatches = new Map();
+let activeWhatsAppConversions = 0;
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
@@ -201,10 +205,12 @@ async function handleApi(req, res, urlObj) {
   const method = req.method || "GET";
 
   if (method === "GET" && pathname === "/api/health") {
-    const [ytdlp, gallerydl, ffmpeg, deno] = await Promise.all([
+    const [ytdlp, gallerydl, ffmpeg, ffprobe, libwebp, deno] = await Promise.all([
       checkBinary(resolveYtDlp(), ["--version"]),
       checkBinary(resolveGalleryDl(), ["--version"]),
       checkBinary("ffmpeg", ["-version"]),
+      checkBinary("ffprobe", ["-version"]),
+      whatsapp.probeLibWebp(),
       checkBinary("deno", ["--version"]),
     ]);
     sendJson(res, 200, {
@@ -212,7 +218,7 @@ async function handleApi(req, res, urlObj) {
       platform: process.platform,
       node: process.version,
       cookiesEnabled: COOKIE_FEATURES_ENABLED,
-      tools: { ytdlp, gallerydl, ffmpeg, deno },
+      tools: { ytdlp, gallerydl, ffmpeg, ffprobe, libwebp, deno },
       stats: manager.getSnapshot().stats,
     });
     return;
@@ -394,6 +400,81 @@ async function handleApi(req, res, urlObj) {
       return;
     }
     sendJson(res, 201, { created, snapshot: manager.getSnapshot() });
+    return;
+  }
+
+  if (method === "POST" && pathname === "/api/whatsapp/status") {
+    if (activeWhatsAppConversions >= 2) {
+      sendJson(res, 429, { error: "Eyni anda maksimum 2 WhatsApp status çevirməsi mümkündür. Bir az sonra yenidən sınayın." });
+      return;
+    }
+    const tmpUploadDir = path.join(os.tmpdir(), "yt_ultra_whatsapp_uploads");
+    let uploaded;
+    let outputDir = "";
+    activeWhatsAppConversions += 1;
+    try {
+      uploaded = await converter.parseMultipartUpload(req, { destDir: tmpUploadDir });
+      if (!uploaded.filePath || !fs.existsSync(uploaded.filePath)) {
+        sendJson(res, 400, { error: "WhatsApp status üçün lokal video faylı seçin." });
+        return;
+      }
+      const batchId = crypto.randomBytes(8).toString("hex");
+      outputDir = path.join(manager.downloadRoot, ".whatsapp-status", batchId);
+      const result = await whatsapp.convertStatus(uploaded.filePath, outputDir, uploaded.fields);
+      whatsappBatches.set(batchId, outputDir);
+      const cleanupTimer = setTimeout(() => {
+        try { fs.rmSync(outputDir, { recursive: true, force: true }); } catch { /* ignore */ }
+        whatsappBatches.delete(batchId);
+      }, 30 * 60 * 1000);
+      if (cleanupTimer.unref) cleanupTimer.unref();
+      const parts = result.parts.map((part) => ({
+        name: part.name,
+        fileSize: part.fileSize,
+        duration: part.duration,
+        downloadUrl: `/api/whatsapp/status/file/${batchId}/${encodeURIComponent(part.name)}`,
+      }));
+      sendJson(res, 200, { ok: true, sourceDuration: result.sourceDuration, fitMode: result.fitMode, parts });
+    } catch (err) {
+      if (outputDir) {
+        try { fs.rmSync(outputDir, { recursive: true, force: true }); } catch { /* ignore */ }
+      }
+      sendJson(res, 400, { error: err.message || "WhatsApp status hazırlanmadı." });
+    } finally {
+      activeWhatsAppConversions = Math.max(0, activeWhatsAppConversions - 1);
+      if (uploaded && uploaded.filePath && fs.existsSync(uploaded.filePath)) {
+        try { fs.unlinkSync(uploaded.filePath); } catch { /* ignore */ }
+      }
+    }
+    return;
+  }
+
+  const whatsappFileMatch = pathname.match(/^\/api\/whatsapp\/status\/file\/([a-f0-9]+)\/([^/]+)$/);
+  if (whatsappFileMatch && method === "GET") {
+    const batchId = whatsappFileMatch[1];
+    const safeName = path.basename(decodeURIComponent(whatsappFileMatch[2]));
+    if (!/^part_\d{2}\.mp4$/i.test(safeName)) {
+      sendJson(res, 404, { error: "Fayl tapılmadı." });
+      return;
+    }
+    const batchDir = whatsappBatches.get(batchId);
+    if (!batchDir) {
+      sendJson(res, 404, { error: "Fayl tapılmadı və ya müddəti bitib." });
+      return;
+    }
+    const filePath = path.resolve(batchDir, safeName);
+    const baseDir = path.resolve(batchDir);
+    if (!filePath.startsWith(baseDir + path.sep) || !fs.existsSync(filePath)) {
+      sendJson(res, 404, { error: "Fayl tapılmadı." });
+      return;
+    }
+    const stat = fs.statSync(filePath);
+    res.writeHead(200, {
+      "Content-Type": "video/mp4",
+      "Content-Length": stat.size,
+      "Content-Disposition": `attachment; filename="${safeName}"`,
+      "X-Content-Type-Options": "nosniff",
+    });
+    fs.createReadStream(filePath).pipe(res);
     return;
   }
 

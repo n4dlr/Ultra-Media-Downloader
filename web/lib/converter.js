@@ -44,6 +44,8 @@ function parseMultipartUpload(req, { destDir, maxBytes = MAX_UPLOAD_BYTES } = {}
     let uploadedOriginalName = "";
     let totalBytes = 0;
     let fileWriteStream = null;
+    let uploadStream = null;
+    let uploadStreamFinished = false;
     let currentPart = null; // { name, filename }
     let buffer = Buffer.alloc(0);
     let state = "PREAMBLE"; // PREAMBLE | HEADERS | BODY | DONE
@@ -138,6 +140,12 @@ function parseMultipartUpload(req, { destDir, maxBytes = MAX_UPLOAD_BYTES } = {}
             uploadedOriginalName = safeOrig;
             uploadedFilePath = path.join(destDir, `${crypto.randomBytes(6).toString("hex")}_${safeOrig}${ext}`);
             fileWriteStream = fs.createWriteStream(uploadedFilePath);
+            uploadStream = fileWriteStream;
+            uploadStreamFinished = false;
+            uploadStream.once("finish", () => {
+              uploadStreamFinished = true;
+            });
+            uploadStream.once("error", fail);
           } else {
             fieldChunks = [];
           }
@@ -213,11 +221,25 @@ function parseMultipartUpload(req, { destDir, maxBytes = MAX_UPLOAD_BYTES } = {}
       if (fileWriteStream) {
         fileWriteStream.end();
       }
+      if (uploadStream) {
+        if (uploadStreamFinished) {
+          settled = true;
+          resolve({ fields, filePath: uploadedFilePath, originalName: uploadedOriginalName });
+          return;
+        }
+        uploadStream.once("finish", () => {
+          if (settled) return;
+          settled = true;
+          resolve({ fields, filePath: uploadedFilePath, originalName: uploadedOriginalName });
+        });
+        return;
+      }
       settled = true;
       resolve({ fields, filePath: uploadedFilePath, originalName: uploadedOriginalName });
     });
 
     req.on("error", fail);
+    req.on("aborted", () => fail(new Error("Fayl yükləmə əlaqəsi kəsildi.")));
   });
 }
 

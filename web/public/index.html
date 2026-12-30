@@ -37,6 +37,10 @@
             <span class="pill-dot"></span>
             <span class="pill-label">ffmpeg …</span>
           </span>
+          <span class="pill" id="pill-libwebp">
+            <span class="pill-dot"></span>
+            <span class="pill-label">libwebp …</span>
+          </span>
           <span class="pill" id="pill-sse">
             <span class="pill-dot"></span>
             <span class="pill-label">canlı əlaqə …</span>
@@ -64,6 +68,7 @@
         <button type="button" class="mode-tab is-active" data-tab="video" role="tab" aria-selected="true">Video</button>
         <button type="button" class="mode-tab" data-tab="profile" role="tab" aria-selected="false">Profil</button>
         <button type="button" class="mode-tab" data-tab="converter" role="tab" aria-selected="false">Çevirici (MP3)</button>
+        <button type="button" class="mode-tab" data-tab="whatsapp" role="tab" aria-selected="false">WhatsApp</button>
       </div>
 
       <div id="tab-panel-main">
@@ -277,6 +282,35 @@
             <button type="submit" class="btn btn-primary" id="btn-convert">MP3-ə çevir</button>
           </div>
           <div id="conv-result" class="conv-result" hidden></div>
+        </form>
+      </div>
+
+      <div id="tab-panel-whatsapp" hidden>
+        <form id="whatsapp-status-form" class="url-form" novalidate>
+          <div class="options-grid">
+            <label class="field">
+              <span>WhatsApp status videosu seçin (maks. 500 MB)</span>
+              <input type="file" id="wa-status-file" class="input" accept="video/*" required>
+            </label>
+            <label class="field">
+              <span>Arxa fon / kadr</span>
+              <select id="wa-status-fit" class="input">
+                <option value="blur" selected>Bulud fon</option>
+                <option value="black">Qara haşiyə</option>
+                <option value="crop">Mərkəzdən kəsmə</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Hissə müddəti (saniyə)</span>
+              <input type="number" id="wa-status-seconds" class="input" min="5" max="90" value="90" inputmode="numeric">
+            </label>
+          </div>
+          <p class="muted small">Həll 1080×1920 (9:16), hər hissə WhatsApp status limiti üçün 16 MB-dan kiçik hazırlanır.</p>
+          <div class="action-row">
+            <button type="submit" class="btn btn-primary" id="btn-wa-status">Status hissələrini hazırla</button>
+          </div>
+          <div id="wa-status-progress" class="conv-result" hidden></div>
+          <div id="wa-status-result" class="conv-result" hidden></div>
         </form>
       </div>
     </section>

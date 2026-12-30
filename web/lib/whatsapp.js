@@ -1,0 +1,230 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { spawnCollect } = require("./providers/common");
+
+const CONFIG_PATH = path.join(__dirname, "..", "config", "whatsapp.json");
+const ALLOWED_FIT_MODES = new Set(["blur", "blurred", "black", "crop"]);
+
+function loadConfig() {
+  return JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
+}
+
+function safeConfigValue(value, fallback, min, max) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+}
+
+async function ffprobeMedia(inputPath) {
+  const res = await spawnCollect("ffprobe", [
+    "-v", "error",
+    "-show_format",
+    "-show_streams",
+    "-of", "json",
+    "-protocol_whitelist", "file",
+    inputPath,
+  ], { idleTimeoutMs: 30000, maxTimeoutMs: 60000 });
+  if (res.code !== 0) {
+    throw new Error("Fayl tipi ffprobe ilə yoxlanılmadı; etibarlı video/audio seçin.");
+  }
+  let data;
+  try {
+    data = JSON.parse(res.stdout);
+  } catch {
+    throw new Error("Faylın media məlumatı oxunmadı.");
+  }
+  const video = (data.streams || []).find((s) => s.codec_type === "video");
+  const audio = (data.streams || []).find((s) => s.codec_type === "audio");
+  const duration = Number(video && video.duration ? video.duration : data.format && data.format.duration);
+  if (!video || !Number.isFinite(duration) || duration <= 0) {
+    throw new Error("Bu fayl işlənə bilən video deyil.");
+  }
+  return {
+    video,
+    audio,
+    duration,
+    width: Number(video.width) || 0,
+    height: Number(video.height) || 0,
+  };
+}
+
+function buildStatusFilter(width, height, fitMode) {
+  const normalized = ALLOWED_FIT_MODES.has(fitMode) ? fitMode : "blur";
+  if (normalized === "crop") {
+    return `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`;
+  }
+  if (normalized === "black") {
+    return `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black`;
+  }
+  return `split=2[bg][fg];[bg]scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},boxblur=20:10[blur];[fg]scale=${width}:${height}:force_original_aspect_ratio=decrease[fgs];[blur][fgs]overlay=(W-w)/2:(H-h)/2`;
+}
+
+async function probeLibWebp() {
+  const res = await spawnCollect("ffmpeg", [
+    "-hide_banner",
+    "-encoders",
+  ], { idleTimeoutMs: 30000, maxTimeoutMs: 60000 });
+  return { ok: res.code === 0 && /\blibwebp\b/i.test(res.stdout), version: "libwebp" };
+}
+
+async function renderStatusPart({ inputPath, outputPath, start, duration, fitMode, targetBytes, passLog }) {
+  const config = loadConfig();
+  const status = config.status;
+  const width = status.width;
+  const height = status.height;
+  const durationSeconds = Math.max(0.1, duration);
+  const targetBits = Math.floor(targetBytes * 8 * 0.92);
+  const audioKbps = 96;
+  let videoKbps = Math.max(150, Math.floor(targetBits / durationSeconds / 1000 - audioKbps));
+  videoKbps = Math.min(videoKbps, 6000);
+  const filter = buildStatusFilter(width, height, fitMode);
+  const base = [
+    "-y",
+    "-hide_banner",
+    "-protocol_whitelist", "file",
+    "-ss", start.toFixed(3),
+    "-i", inputPath,
+    "-t", durationSeconds.toFixed(3),
+    "-map", "0:v:0",
+  ];
+
+  if (durationSeconds >= 0.5) {
+    base.push("-map", "0:a:0?");
+  }
+
+  const passOneOutput = path.join(path.dirname(outputPath), `.pass1_${crypto.randomBytes(4).toString("hex")}.mp4`);
+  const passOne = [
+    ...base,
+    "-vf", `${filter},format=yuv420p`,
+    "-c:v", "libx264",
+    "-b:v", `${videoKbps}k`,
+    "-pass", "1",
+    "-passlogfile", passLog,
+    "-g", "90",
+    "-keyint_min", "45",
+    "-sc_threshold", "0",
+    "-force_key_frames", "expr:gte(t,0)",
+    "-an",
+    "-sn", "-dn",
+    "-movflags", "+faststart",
+    "-f", "mp4",
+    "-y",
+    "-nostats",
+    passOneOutput,
+  ];
+  const first = await spawnCollect("ffmpeg", passOne, { idleTimeoutMs: 120000, maxTimeoutMs: 900000 });
+  if (first.code !== 0) {
+    if (fs.existsSync(passOneOutput)) fs.unlinkSync(passOneOutput);
+    throw new Error(first.stderr.split(/\r?\n/).filter(Boolean).pop()?.slice(0, 220) || "WhatsApp status hissəsi hazırlana bilmədi.");
+  }
+  if (fs.existsSync(passOneOutput)) fs.unlinkSync(passOneOutput);
+
+  let passResult;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const retryFactor = attempt === 0 ? 1 : attempt === 1 ? 0.86 : 0.74;
+    const scaledVideoKbps = Math.max(150, Math.floor(videoKbps * retryFactor));
+    const passTwo = [
+      "-y",
+      "-hide_banner",
+      "-protocol_whitelist", "file",
+      "-ss", start.toFixed(3),
+      "-i", inputPath,
+      "-t", durationSeconds.toFixed(3),
+      "-map", "0:v:0",
+    ];
+    if (durationSeconds >= 0.5) passTwo.push("-map", "0:a:0?");
+    passTwo.push(
+      "-vf", `${filter},format=yuv420p`,
+      "-c:v", "libx264",
+      "-b:v", `${scaledVideoKbps}k`,
+      "-pass", "2",
+      "-passlogfile", passLog,
+      "-c:a", "aac",
+      "-b:a", `${audioKbps}k`,
+      "-ac", "2",
+      "-sn", "-dn",
+      "-g", "90",
+      "-keyint_min", "45",
+      "-sc_threshold", "0",
+      "-force_key_frames", "expr:gte(t,0)",
+      "-movflags", "+faststart",
+      "-f", "mp4",
+      "-nostats",
+      outputPath
+    );
+    const second = await spawnCollect("ffmpeg", passTwo, { idleTimeoutMs: 120000, maxTimeoutMs: 900000 });
+    if (second.code !== 0) {
+      throw new Error(second.stderr.split(/\r?\n/).filter(Boolean).pop()?.slice(0, 220) || "WhatsApp status sıxılması uğursuz oldu.");
+    }
+    const stat = fs.statSync(outputPath);
+    passResult = stat;
+    if (stat.size < targetBytes) return { filePath: outputPath, fileSize: stat.size, videoKbps: scaledVideoKbps };
+  }
+  return { filePath: outputPath, fileSize: passResult.size, videoKbps };
+}
+
+async function convertStatus(inputPath, outputDir, fields = {}) {
+  const cfg = loadConfig();
+  const status = cfg.status;
+  const maxSeconds = safeConfigValue(fields.maxSeconds, status.maxSeconds, 5, 90);
+  const maxBytes = safeConfigValue(fields.maxBytes, status.maxBytes, 1024 * 1024, 16 * 1024 * 1024);
+  const fitMode = String(fields.fitMode || "blur").toLowerCase();
+  if (!ALLOWED_FIT_MODES.has(fitMode)) throw new Error("Status kəsmə rejimi blur, black və ya crop olmalıdır.");
+
+  const probe = await ffprobeMedia(inputPath);
+  const maxSourceSeconds = safeConfigValue(fields.maxSourceSeconds, status.maxSourceSeconds || 1800, 5, 1800);
+  if (probe.duration > maxSourceSeconds) {
+    throw new Error(`WhatsApp status üçün mənbə ən çox ${maxSourceSeconds / 60} dəqiqə ola bilər. Videonu əvvəlcə qısaldın.`);
+  }
+  fs.mkdirSync(outputDir, { recursive: true });
+  const parts = [];
+  const partCount = Math.ceil(probe.duration / maxSeconds);
+  for (let i = 0; i < partCount; i++) {
+    const start = i * maxSeconds;
+    const duration = Math.min(maxSeconds, probe.duration - start);
+    const name = `part_${String(i + 1).padStart(2, "0")}.mp4`;
+    const outputPath = path.join(outputDir, name);
+    const passLog = path.join(outputDir, `.pass_${crypto.randomBytes(4).toString("hex")}`);
+    const rendered = await renderStatusPart({
+      inputPath,
+      outputPath,
+      start,
+      duration,
+      fitMode,
+      targetBytes: maxBytes,
+      passLog,
+    });
+    for (const suffix of ["-0.log", "-0.log.mbtree", ".log", ".log.mbtree"]) {
+      const candidate = `${passLog}${suffix}`;
+      if (fs.existsSync(candidate)) fs.unlinkSync(candidate);
+    }
+    const partProbe = await ffprobeMedia(outputPath);
+    if (rendered.fileSize >= maxBytes) {
+      throw new Error(`${name} 16 MB limitini keçdi. Hissələrə bölmə seçimini və ya daha qısa müddət sınayın.`);
+    }
+    parts.push({
+      name,
+      filePath: outputPath,
+      fileSize: rendered.fileSize,
+      duration: partProbe.duration,
+      start,
+    });
+  }
+  return {
+    ok: true,
+    parts,
+    fitMode,
+    sourceDuration: probe.duration,
+  };
+}
+
+module.exports = {
+  CONFIG_PATH,
+  loadConfig,
+  ffprobeMedia,
+  buildStatusFilter,
+  probeLibWebp,
+  convertStatus,
+};

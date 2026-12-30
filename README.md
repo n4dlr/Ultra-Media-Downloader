@@ -87,8 +87,14 @@ npm start     # http://127.0.0.1:3000
 - `STORE` metodu, axınlı yazma (RAM-a tam yükləmədən), **ZIP64**, UTF-8 adlar, CRC32, əvvəlcə `.tmp` kimi yazılıb sonda atomik ad dəyişmə.
 - Bir element alınmasa qalanları davam edir; sonda məs. `48/50 hazır, 2 xəta` göstərilir və uğursuz elementləri təkrar cəhd etmək olur.
 
-### 5. İnterfeys (Azərbaycan dilində)
-- **Video / Profil / Çevirici (MP3)** tabları, link sahəsində avtomatik platforma + tip nişanı.
+### 5. WhatsApp status
+- Lokal videoları **1080×1920 (9:16)** status ölçüsünə, bulanıq fon, qara haşiyə və ya mərkəz kəsmə rejimlərindən biri ilə hazırlayır.
+- Maksimum hissə müddəti konfiqurasiya faylında (`web/config/whatsapp.json`) 90 saniyədir və hər hissə `<16 MB` MP4/H.264/AAC/yuv420p/+faststart çıxarır.
+- 3 dəqiqəlik video avtomatik olaraq `part_01.mp4` və `part_02.mp4` kimi ardıcıl hissələrə bölünür.
+- WhatsApp-ın libwebp dəstəyinin mövcudluğu `/api/health` nəticəsində göstərilir.
+
+### 6. İnterfeys (Azərbaycan dilində)
+- **Video / Profil / Çevirici (MP3) / WhatsApp** tabları, link sahəsində avtomatik platforma + tip nişanı.
 - **Profil kartı:** Avatar, ad, açıq/gizli status nişanı, limit seçimi (`50 / 200 / hamısı`) və səhifələmə (`Daha çox yüklə`).
 - Tünd/Açıq tema, `320px+` responsiv dizayn, klaviatura ilə istifadə, yüklənməyən thumbnail-lər üçün placeholder.
 
@@ -142,6 +148,7 @@ npm start     # http://127.0.0.1:3000
 | TikTok məxfilik statusu sahəsi (canlı cavab) | **Sınanmayıb** | Bu mühitdə `yt-dlp` / `gallery-dl` yoxdur; status naməlumdursa qoruma yükləməni dayandırır |
 | Lokal MP4 → MP3 (`ffmpeg 6.1.1`) | **İşləyir** | Səsli video çevirməsi və səssiz videoda aydın xəta sınanıb |
 | Axınlı ZIP64 ixracı (`unzip -t`) | **İşləyir** | Standart və ZIP64 rejimində `unzip -t` keçib |
+| WhatsApp 3 dəqiqəlik status bölmə/sıxma | **İşləyir** | Lavfi test videosu ilə 1080×1920, iki hissə, ≤90 s və <16 MB `ffprobe` yoxlanıb |
 | YouTube canlı yükləmə (VM IP-dən) | **Sınanmayıb** | Bulud IP-də bot yoxlaması (`--cookies` tələb edir) |
 | Instagram canlı yükləmə / Highlights / Reposts | **Sınanmayıb** | `gallery-dl 1.32.23` extractor-ları mövcuddur; canlı sınaq üçün istifadəçi cookie-si tələb olunur |
 

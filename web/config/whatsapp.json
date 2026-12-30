@@ -1,0 +1,9 @@
+{
+  "status": {
+    "width": 1080,
+    "height": 1920,
+    "maxSeconds": 90,
+    "maxBytes": 16777216,
+    "maxSourceSeconds": 1800
+  }
+}
