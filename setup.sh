@@ -91,6 +91,25 @@ else
   MISSING=1
 fi
 
+if command -v gallery-dl >/dev/null 2>&1; then
+  GDL_VER="$(gallery-dl --version 2>/dev/null || echo 'ok')"
+  echo "[OK] gallery-dl $GDL_VER"
+else
+  echo "[YOXDUR] gallery-dl tapılmadı (DP, highlight, repost və Instagram/TikTok siyahıları üçün lazımdır)."
+  if [ -t 0 ] && command -v pip3 >/dev/null 2>&1; then
+    read -r -p "gallery-dl pip3 ilə quraşdırılsın? [y/N]: " ANS
+    if [[ "$ANS" =~ ^[Yy]$ ]]; then
+      pip3 install --user gallery-dl
+      echo "[OK] gallery-dl quraşdırıldı."
+    else
+      MISSING=1
+    fi
+  else
+    echo "  Quraşdırmaq üçün: pip3 install -U gallery-dl"
+    MISSING=1
+  fi
+fi
+
 echo ""
 echo "Web testləri işə salınır..."
 (cd "$WEB_DIR" && npm test)

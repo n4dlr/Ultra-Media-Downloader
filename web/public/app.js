@@ -1,7 +1,7 @@
 "use strict";
 
 (function () {
-  const PREFS_KEY = "yt_ultra_web_prefs_v1";
+  const PREFS_KEY = "yt_ultra_web_prefs_v2";
   const STATUS_LABELS = {
     queued: "Növbədə",
     downloading: "Yüklənir",
@@ -11,25 +11,42 @@
     cancelled: "Dayandırıldı",
   };
 
+  const YT_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"]);
+  const TT_HOSTS = new Set(["tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"]);
+  const IG_HOSTS = new Set(["instagram.com", "www.instagram.com", "m.instagram.com"]);
+
   const els = {
     themeBtn: document.getElementById("btn-theme"),
     themeIcon: document.getElementById("theme-icon"),
     pillYtdlp: document.getElementById("pill-ytdlp"),
+    pillGallerydl: document.getElementById("pill-gallerydl"),
     pillFfmpeg: document.getElementById("pill-ffmpeg"),
     pillSse: document.getElementById("pill-sse"),
     mobileSseDot: document.getElementById("mobile-sse-dot"),
+    modeTabs: Array.from(document.querySelectorAll(".mode-tab")),
+    tabPanelMain: document.getElementById("tab-panel-main"),
+    tabPanelConverter: document.getElementById("tab-panel-converter"),
     form: document.getElementById("fetch-form"),
     urlInput: document.getElementById("url-input"),
+    platformBadge: document.getElementById("platform-badge"),
     clearUrlBtn: document.getElementById("btn-clear-url"),
     urlHint: document.getElementById("url-hint"),
     pasteBtn: document.getElementById("btn-paste"),
+    profileControls: document.getElementById("profile-controls"),
+    sectionBtns: Array.from(document.querySelectorAll(".section-btn")),
+    profileLimit: document.getElementById("profile-limit"),
     formatSelect: document.getElementById("format-select"),
     segBtns: Array.from(document.querySelectorAll(".seg-btn")),
     qualityField: document.getElementById("quality-field"),
     qualitySelect: document.getElementById("quality-select"),
+    bitrateField: document.getElementById("bitrate-field"),
+    bitrateSelect: document.getElementById("bitrate-select"),
     concSelect: document.getElementById("concurrency-select"),
     concNote: document.getElementById("conc-note"),
     concMaxBtn: document.getElementById("btn-conc-max"),
+    cookieBox: document.getElementById("cookie-box"),
+    cookieBrowser: document.getElementById("cookie-browser"),
+    cookieFile: document.getElementById("cookie-file"),
     destInput: document.getElementById("dest-input"),
     destPickBtn: document.getElementById("btn-pick-dest"),
     destSaveBtn: document.getElementById("btn-save-dest"),
@@ -38,11 +55,22 @@
     numberPrefixChk: document.getElementById("chk-number-prefix"),
     fetchBtn: document.getElementById("btn-fetch"),
     quickBtn: document.getElementById("btn-quick-download"),
+    convertForm: document.getElementById("convert-form"),
+    convFile: document.getElementById("conv-file"),
+    convBitrate: document.getElementById("conv-bitrate"),
+    convTitle: document.getElementById("conv-title"),
+    convArtist: document.getElementById("conv-artist"),
+    btnConvert: document.getElementById("btn-convert"),
+    convResult: document.getElementById("conv-result"),
     statTotal: document.getElementById("stat-total"),
     statActive: document.getElementById("stat-active"),
     statCompleted: document.getElementById("stat-completed"),
     statFailed: document.getElementById("stat-failed"),
     playlistSection: document.getElementById("playlist-section"),
+    profileCard: document.getElementById("profile-card"),
+    profileAvatar: document.getElementById("profile-avatar"),
+    profileName: document.getElementById("profile-name"),
+    profileStatus: document.getElementById("profile-status"),
     playlistTitle: document.getElementById("playlist-title"),
     playlistMeta: document.getElementById("playlist-meta"),
     playlistSearch: document.getElementById("playlist-search"),
@@ -50,7 +78,11 @@
     btnSelAll: document.getElementById("btn-sel-all"),
     btnSelNone: document.getElementById("btn-sel-none"),
     btnSelInvert: document.getElementById("btn-sel-invert"),
+    btnLoadMore: document.getElementById("btn-load-more"),
+    btnDownloadZip: document.getElementById("btn-download-zip"),
     btnDownloadSelected: document.getElementById("btn-download-selected"),
+    batchesSection: document.getElementById("batches-section"),
+    batchList: document.getElementById("batch-list"),
     globalText: document.getElementById("global-progress-text"),
     globalFill: document.getElementById("global-progress-fill"),
     filterTabs: Array.from(document.querySelectorAll(".filter-tab")),
@@ -63,12 +95,19 @@
     toastRegion: document.getElementById("toast-region"),
   };
 
+  let activeTab = "video";
+  let activeSection = "posts";
+  let currentPlatform = "";
+  let currentProfile = null;
+  let nextCursor = null;
   let playlistEntries = [];
   let playlistTitle = "";
   let selectedIds = new Set();
   let jobsMap = new Map();
+  let batchesMap = new Map();
   let activeFilter = "all";
   let configPresets = {};
+  let cookiesEnabled = true;
 
   function loadPrefs() {
     try {
@@ -89,6 +128,7 @@
           theme: document.documentElement.getAttribute("data-theme"),
           format: els.formatSelect.value,
           quality: els.qualitySelect.value,
+          bitrate: els.bitrateSelect ? els.bitrateSelect.value : "192",
           concurrency: els.concSelect.value,
         })
       );
@@ -104,6 +144,7 @@
   }
 
   function setPill(el, text, state) {
+    if (!el) return;
     const label = el.querySelector(".pill-label");
     if (label) label.textContent = text;
     else el.textContent = text;
@@ -115,7 +156,7 @@
     d.className = "toast" + (kind === "ok" ? " is-ok" : kind === "err" ? " is-err" : "");
     d.textContent = msg;
     els.toastRegion.appendChild(d);
-    setTimeout(() => d.remove(), 3400);
+    setTimeout(() => d.remove(), 3800);
   }
 
   function formatBytes(bytes) {
@@ -127,6 +168,18 @@
     return `${n} B`;
   }
 
+  function switchTab(tab) {
+    activeTab = tab;
+    for (const btn of els.modeTabs) {
+      const isAct = btn.dataset.tab === tab;
+      btn.classList.toggle("is-active", isAct);
+      btn.setAttribute("aria-selected", String(isAct));
+    }
+    els.tabPanelMain.hidden = tab === "converter";
+    els.tabPanelConverter.hidden = tab !== "converter";
+    els.profileControls.hidden = tab !== "profile";
+  }
+
   function syncFormatUi(fmt) {
     els.formatSelect.value = fmt;
     for (const btn of els.segBtns) {
@@ -135,8 +188,47 @@
       btn.setAttribute("aria-pressed", String(active));
     }
     const isVideo = fmt === "mp4";
+    const isMp3 = fmt === "mp3";
     els.qualityField.style.opacity = isVideo ? "1" : "0.48";
     els.qualitySelect.disabled = !isVideo;
+    if (els.bitrateField) {
+      els.bitrateField.hidden = !isMp3;
+    }
+  }
+
+  function detectClientPlatform(raw) {
+    try {
+      const u = new URL(raw);
+      const host = u.hostname.toLowerCase();
+      if (YT_HOSTS.has(host)) {
+        const isPl = u.searchParams.has("list") || u.pathname.includes("/playlist");
+        return { ok: true, platform: "youtube", label: isPl ? "YouTube · Playlist" : "YouTube · Video", isProfile: false };
+      }
+      if (TT_HOSTS.has(host)) {
+        if (u.protocol !== "https:") return { ok: false, error: "TikTok üçün yalnız https:// linki dəstəklənir." };
+        const p = u.pathname;
+        if (/\/avatar\/?$/i.test(p)) return { ok: true, platform: "tiktok", label: "TikTok · DP", isProfile: true };
+        if (/\/reposts\/?$/i.test(p)) return { ok: true, platform: "tiktok", label: "TikTok · Repostlar", isProfile: true };
+        if (/\/photo\/\d+/i.test(p)) return { ok: true, platform: "tiktok", label: "TikTok · Karusel", isProfile: false };
+        if (/\/video\/\d+/i.test(p) || host.startsWith("vm.") || host.startsWith("vt.")) {
+          return { ok: true, platform: "tiktok", label: "TikTok · Video", isProfile: false };
+        }
+        return { ok: true, platform: "tiktok", label: "TikTok · Profil", isProfile: true };
+      }
+      if (IG_HOSTS.has(host)) {
+        if (u.protocol !== "https:") return { ok: false, error: "Instagram üçün yalnız https:// linki dəstəklənir." };
+        const p = u.pathname;
+        if (/^\/(reel|reels)\//i.test(p)) return { ok: true, platform: "instagram", label: "Instagram · Reel", isProfile: false };
+        if (/^\/p\//i.test(p)) return { ok: true, platform: "instagram", label: "Instagram · Post", isProfile: false };
+        if (/\/highlights\/?$/i.test(p)) return { ok: true, platform: "instagram", label: "Instagram · Highlights", isProfile: true };
+        if (/\/reposts\/?$/i.test(p)) return { ok: true, platform: "instagram", label: "Instagram · Repostlar", isProfile: true };
+        if (/\/avatar\/?$/i.test(p)) return { ok: true, platform: "instagram", label: "Instagram · DP", isProfile: true };
+        return { ok: true, platform: "instagram", label: "Instagram · Profil", isProfile: true };
+      }
+      return { ok: false, error: "Yalnız YouTube, TikTok və Instagram linkləri dəstəklənir." };
+    } catch {
+      return { ok: false, error: "Tam URL daxil edin (https://...)." };
+    }
   }
 
   function updateUrlHint() {
@@ -145,27 +237,25 @@
     if (!raw) {
       els.urlHint.textContent = "";
       els.urlHint.className = "url-hint";
+      els.platformBadge.hidden = true;
+      currentPlatform = "";
       return;
     }
-    try {
-      const u = new URL(raw);
-      const host = u.hostname.toLowerCase();
-      const allowed = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"];
-      if (!allowed.includes(host) || (u.protocol !== "http:" && u.protocol !== "https:")) {
-        els.urlHint.textContent = "Yalnız YouTube linkləri (youtube.com, youtu.be) dəstəklənir.";
-        els.urlHint.className = "url-hint is-err";
-        return;
-      }
-      if (u.searchParams.has("list") || u.pathname.includes("/playlist")) {
-        els.urlHint.textContent = "Playlist linki aşkarlandı — \"Siyahını al\" ilə bütün videolara baxa bilərsiniz.";
-        els.urlHint.className = "url-hint is-accent";
-      } else {
-        els.urlHint.textContent = "Etibarlı YouTube video linki.";
-        els.urlHint.className = "url-hint is-ok";
-      }
-    } catch {
-      els.urlHint.textContent = "Tam URL daxil edin (https://www.youtube.com/...).";
+    const det = detectClientPlatform(raw);
+    if (!det.ok) {
+      els.urlHint.textContent = det.error;
       els.urlHint.className = "url-hint is-err";
+      els.platformBadge.hidden = true;
+      currentPlatform = "";
+      return;
+    }
+    currentPlatform = det.platform;
+    els.platformBadge.textContent = det.label;
+    els.platformBadge.hidden = false;
+    els.urlHint.textContent = `${det.label} aşkarlandı.`;
+    els.urlHint.className = "url-hint is-ok";
+    if (det.isProfile && activeTab === "video") {
+      switchTab("profile");
     }
   }
 
@@ -173,11 +263,27 @@
     return {
       format: els.formatSelect.value,
       quality: els.qualitySelect.value,
+      audioBitrate: els.bitrateSelect ? els.bitrateSelect.value : "192",
       concurrency: Number.parseInt(els.concSelect.value, 10) || 2,
       outputDir: els.destInput ? els.destInput.value.trim() : "",
       numberPrefix: els.numberPrefixChk ? els.numberPrefixChk.checked : true,
+      cookiesBrowser: cookiesEnabled && els.cookieBrowser ? els.cookieBrowser.value : "",
+      cookiesFromBrowser: cookiesEnabled && els.cookieBrowser ? els.cookieBrowser.value : "",
+      cookiesFile: cookiesEnabled && els.cookieFile ? els.cookieFile.value.trim() : "",
       ...extra,
     };
+  }
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, {
+      headers: { "Content-Type": "application/json" },
+      ...opts,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Server xətası (${res.status})`);
+    }
+    return data;
   }
 
   async function loadConfig() {
@@ -192,494 +298,555 @@
     }
   }
 
-  async function pickDestFolder() {
-    if (els.destPickBtn) {
-      els.destPickBtn.disabled = true;
-      els.destPickBtn.textContent = "Açılır…";
-    }
-    try {
-      const res = await api("/api/pick-folder", { method: "POST" });
-      if (res.cancelled) return;
-      els.destInput.value = res.downloadRoot;
-      toast(`Hədəf qovluq seçildi: ${res.downloadRoot}`, "ok");
-    } catch (err) {
-      toast(err.message, "err");
-    } finally {
-      if (els.destPickBtn) {
-        els.destPickBtn.disabled = false;
-        els.destPickBtn.textContent = "Qovluq seç…";
-      }
-    }
-  }
-
-  async function saveDestFolder(dir) {
-    const target = (dir ?? els.destInput.value).trim();
-    if (!target) {
-      toast("Qovluq yolunu daxil edin.", "err");
-      return;
-    }
-    try {
-      const res = await api("/api/config", {
-        method: "POST",
-        body: JSON.stringify({ downloadRoot: target }),
-      });
-      els.destInput.value = res.downloadRoot;
-      toast("Hədəf qovluq yadda saxlandı.", "ok");
-    } catch (err) {
-      toast(err.message, "err");
-    }
-  }
-
-  async function openFolder(dir) {
-    try {
-      await api("/api/open-folder", {
-        method: "POST",
-        body: JSON.stringify({ dir: dir || els.destInput.value.trim() }),
-      });
-    } catch (err) {
-      toast(err.message, "err");
-    }
-  }
-
-  async function api(url, opts = {}) {
-    const res = await fetch(url, {
-      headers: { "Content-Type": "application/json" },
-      ...opts,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    return data;
-  }
-
   async function checkHealth() {
     try {
       const h = await api("/api/health");
       setPill(els.pillYtdlp, h.tools.ytdlp.ok ? `yt-dlp ${h.tools.ytdlp.version}` : "yt-dlp yoxdur", h.tools.ytdlp.ok ? "ok" : "err");
-      setPill(els.pillFfmpeg, h.tools.ffmpeg.ok ? "ffmpeg OK" : "ffmpeg yoxdur", h.tools.ffmpeg.ok ? "ok" : "err");
+      if (els.pillGallerydl) {
+        setPill(
+          els.pillGallerydl,
+          h.tools.gallerydl && h.tools.gallerydl.ok ? `gallery-dl ${h.tools.gallerydl.version}` : "gallery-dl yoxdur",
+          h.tools.gallerydl && h.tools.gallerydl.ok ? "ok" : "err"
+        );
+      }
+      setPill(els.pillFfmpeg, h.tools.ffmpeg.ok ? "ffmpeg hazır" : "ffmpeg yoxdur", h.tools.ffmpeg.ok ? "ok" : "err");
+      cookiesEnabled = h.cookiesEnabled !== false;
+      if (!cookiesEnabled && els.cookieBox) {
+        els.cookieBox.hidden = true;
+      }
     } catch {
-      setPill(els.pillYtdlp, "server əlçatmazdır", "err");
+      setPill(els.pillYtdlp, "Server əlçatmazdır", "err");
     }
   }
 
-  const MAX_SAFE_CONCURRENCY = 200;
-
-  function getMaxConcurrency() {
-    const basis = selectedIds.size || playlistEntries.length || 10;
-    return Math.min(MAX_SAFE_CONCURRENCY, Math.max(1, basis));
-  }
-
-  function rebuildConcurrencyOptions(preferredValue) {
-    const maxAllowed = Math.max(10, getMaxConcurrency());
-    const current = Number.parseInt(preferredValue ?? els.concSelect.value, 10) || 2;
-    const base = [1, 2, 3, 4, 6, 8, 10, 15, 20, 30, 50, 75, 100, 150, 200].filter((n) => n <= maxAllowed);
-    const dynamicMax = getMaxConcurrency();
-    const values = new Set(base);
-    if (playlistEntries.length > 0) values.add(Math.min(MAX_SAFE_CONCURRENCY, playlistEntries.length));
-    if (selectedIds.size > 0) values.add(Math.min(MAX_SAFE_CONCURRENCY, selectedIds.size));
-    const sorted = Array.from(values).sort((a, b) => a - b);
-
-    els.concSelect.textContent = "";
-    for (const n of sorted) {
-      const opt = document.createElement("option");
-      opt.value = String(n);
-      opt.textContent = n === 2 ? "2 axın (Tövsiyə)" : n === dynamicMax && playlistEntries.length > 1 ? `${n} axın (Maks)` : `${n} axın`;
-      els.concSelect.appendChild(opt);
-    }
-
-    const clamped = Math.min(maxAllowed, Math.max(1, current));
-    els.concSelect.value = sorted.includes(clamped) ? String(clamped) : String(sorted[0]);
-
-    if (els.concNote) {
-      els.concNote.textContent = playlistEntries.length > 0
-        ? `(maks. ${dynamicMax}${playlistEntries.length > MAX_SAFE_CONCURRENCY ? " / təhlükəsizlik limiti" : ""})`
-        : "(maks. 10)";
-    }
-    if (els.concMaxBtn) {
-      els.concMaxBtn.textContent = playlistEntries.length > 0 ? `Maks (${dynamicMax})` : "Maks (10)";
+  async function pickDestFolder() {
+    els.destPickBtn.disabled = true;
+    els.destPickBtn.textContent = "Açılır…";
+    try {
+      const res = await api("/api/pick-folder", { method: "POST", body: "{}" });
+      if (!res.cancelled && res.downloadRoot) {
+        els.destInput.value = res.downloadRoot;
+        toast("Hədəf qovluq seçildi.", "ok");
+      }
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      els.destPickBtn.disabled = false;
+      els.destPickBtn.textContent = "Qovluq seç…";
     }
   }
 
-  function updateSelectedButton() {
-    els.btnDownloadSelected.textContent = `Seçilənləri yüklə (${selectedIds.size})`;
-    els.btnDownloadSelected.disabled = selectedIds.size === 0;
-    if (playlistEntries.length) {
-      els.playlistMeta.textContent = `${selectedIds.size} / ${playlistEntries.length} video seçilib`;
+  async function saveDestFolder() {
+    try {
+      const res = await api("/api/config", {
+        method: "POST",
+        body: JSON.stringify({ downloadRoot: els.destInput.value.trim() }),
+      });
+      els.destInput.value = res.downloadRoot;
+      toast("Hədəf qovluq saxlanıldı.", "ok");
+    } catch (err) {
+      toast(err.message, "err");
     }
-    rebuildConcurrencyOptions();
+  }
+
+  async function openDestFolder() {
+    try {
+      await api("/api/open-folder", {
+        method: "POST",
+        body: JSON.stringify({ dir: els.destInput.value.trim() }),
+      });
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  }
+
+  function renderProfileCard(profile) {
+    if (!profile) {
+      els.profileCard.hidden = true;
+      return;
+    }
+    els.profileCard.hidden = false;
+    els.profileName.textContent = `${profile.nickname || profile.username} (@${profile.username})`;
+    if (profile.isPrivate === false) {
+      els.profileStatus.textContent = "Açıq hesab";
+      els.profileStatus.className = "status-pill is-public";
+    } else if (profile.isPrivate === true) {
+      els.profileStatus.textContent = "Gizli hesab";
+      els.profileStatus.className = "status-pill is-private";
+    } else {
+      els.profileStatus.textContent = "Status naməlum";
+      els.profileStatus.className = "status-pill";
+    }
+    if (profile.avatar) {
+      els.profileAvatar.src = profile.avatar;
+      els.profileAvatar.onerror = () => {
+        els.profileAvatar.removeAttribute("src");
+      };
+    } else {
+      els.profileAvatar.removeAttribute("src");
+    }
+  }
+
+  function createThumbElement(src, altText) {
+    const wrap = document.createElement("div");
+    wrap.className = "pl-thumb-wrap";
+    if (!src) {
+      const ph = document.createElement("div");
+      ph.className = "thumb-placeholder";
+      ph.textContent = "Media";
+      wrap.appendChild(ph);
+      return wrap;
+    }
+    const img = document.createElement("img");
+    img.className = "pl-thumb";
+    img.loading = "lazy";
+    img.alt = altText || "";
+    img.src = src;
+    img.onerror = () => {
+      wrap.textContent = "";
+      const ph = document.createElement("div");
+      ph.className = "thumb-placeholder";
+      ph.textContent = "Önizləmə yoxdur";
+      wrap.appendChild(ph);
+    };
+    wrap.appendChild(img);
+    return wrap;
+  }
+
+  function updateSelectedCounts() {
+    const count = selectedIds.size;
+    els.btnDownloadSelected.textContent = `Seçilənləri yüklə (${count})`;
+    els.btnDownloadSelected.disabled = count === 0;
+    if (els.btnDownloadZip) {
+      els.btnDownloadZip.textContent = `ZIP kimi yüklə (${count})`;
+      els.btnDownloadZip.disabled = count === 0;
+    }
   }
 
   function renderPlaylist() {
-    const q = els.playlistSearch.value.trim().toLowerCase();
-    const visible = playlistEntries.filter(
-      (item) => !q || item.title.toLowerCase().includes(q) || item.channel.toLowerCase().includes(q)
-    );
+    const query = (els.playlistSearch.value || "").trim().toLowerCase();
     els.playlistList.textContent = "";
 
-    if (!visible.length && playlistEntries.length) {
-      const empty = document.createElement("div");
-      empty.className = "empty-state";
-      empty.style.gridColumn = "1 / -1";
-      empty.textContent = `"${els.playlistSearch.value.trim()}" üzrə video tapılmadı.`;
-      els.playlistList.appendChild(empty);
-      updateSelectedButton();
-      return;
-    }
+    const filtered = playlistEntries.filter((e) => {
+      if (!query) return true;
+      return (
+        String(e.title || "").toLowerCase().includes(query) ||
+        String(e.channel || "").toLowerCase().includes(query)
+      );
+    });
 
-    for (const item of visible) {
-      const row = document.createElement("label");
-      row.className = "pl-item" + (selectedIds.has(item.id) ? " is-selected" : "");
+    for (const entry of filtered) {
+      const card = document.createElement("label");
+      card.className = "pl-card" + (selectedIds.has(entry.id) ? " is-selected" : "");
 
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.className = "pl-check";
-      cb.checked = selectedIds.has(item.id);
-      cb.addEventListener("change", () => {
-        if (cb.checked) selectedIds.add(item.id);
-        else selectedIds.delete(item.id);
-        row.classList.toggle("is-selected", cb.checked);
-        updateSelectedButton();
+      const chk = document.createElement("input");
+      chk.type = "checkbox";
+      chk.className = "pl-chk";
+      chk.checked = selectedIds.has(entry.id);
+      chk.addEventListener("change", () => {
+        if (chk.checked) selectedIds.add(entry.id);
+        else selectedIds.delete(entry.id);
+        card.classList.toggle("is-selected", chk.checked);
+        updateSelectedCounts();
       });
 
-      const img = document.createElement("img");
-      img.className = "pl-thumb";
-      img.alt = "";
-      img.loading = "lazy";
-      if (item.thumbnail) img.src = item.thumbnail;
-
+      const thumb = createThumbElement(entry.thumbnail, entry.title);
       const info = document.createElement("div");
       info.className = "pl-info";
-      const t = document.createElement("div");
-      t.className = "pl-title";
-      const seq = document.createElement("span");
-      seq.className = "seq-badge";
-      seq.textContent = String(item.index || 0).padStart(2, "0");
-      t.append(seq, document.createTextNode(item.title));
-      const m = document.createElement("div");
-      m.className = "pl-meta";
-      m.textContent = [item.channel, item.duration].filter(Boolean).join(" · ") || "YouTube";
-      info.append(t, m);
 
-      row.append(cb, img, info);
-      els.playlistList.appendChild(row);
+      const title = document.createElement("div");
+      title.className = "pl-title";
+      title.textContent = `${entry.index}. ${entry.title}`;
+
+      const meta = document.createElement("div");
+      meta.className = "pl-meta";
+      const parts = [entry.channel, entry.duration, entry.watermarkWarning ? "Watermark ola bilər" : ""].filter(Boolean);
+      meta.textContent = parts.join(" · ");
+
+      info.appendChild(title);
+      info.appendChild(meta);
+      card.appendChild(chk);
+      card.appendChild(thumb);
+      card.appendChild(info);
+      els.playlistList.appendChild(card);
     }
 
-    updateSelectedButton();
+    updateSelectedCounts();
   }
 
-  function updateFilterCounts() {
-    const all = Array.from(jobsMap.values());
-    const active = all.filter((j) => j.status === "downloading" || j.status === "queued" || j.status === "paused").length;
-    const completed = all.filter((j) => j.status === "completed").length;
-    const error = all.filter((j) => j.status === "error" || j.status === "cancelled").length;
-    els.cntAll.textContent = String(all.length);
-    els.cntActive.textContent = String(active);
-    els.cntCompleted.textContent = String(completed);
-    els.cntError.textContent = String(error);
-  }
-
-  function matchesFilter(job) {
-    if (activeFilter === "all") return true;
-    if (activeFilter === "active") return job.status === "downloading" || job.status === "queued" || job.status === "paused";
-    if (activeFilter === "completed") return job.status === "completed";
-    if (activeFilter === "error") return job.status === "error" || job.status === "cancelled";
-    return true;
-  }
-
-  function renderStats(stats) {
-    els.statTotal.textContent = String(stats.total || 0);
-    els.statActive.textContent = String(stats.active || 0);
-    els.statCompleted.textContent = String(stats.completed || 0);
-    els.statFailed.textContent = String(stats.failed || 0);
-    els.globalFill.style.width = `${stats.avgPercent || 0}%`;
-    els.globalFill.className =
-      "progress-fill" + (stats.active > 0 ? " is-active" : stats.total > 0 && stats.completed === stats.total ? " is-ok" : "");
-    els.globalText.textContent = stats.total
-      ? `Ümumi irəliləyiş: ${stats.avgPercent || 0}% (${stats.completed}/${stats.total} hazır)`
-      : "Hələ aktiv yükləmə yoxdur.";
-    updateFilterCounts();
-  }
-
-  function buildJobCard(job) {
-    const card = document.createElement("div");
-    card.className = "job-card";
-    card.dataset.jobId = job.id;
-
-    const top = document.createElement("div");
-    top.className = "job-top";
-    const title = document.createElement("div");
-    title.className = "job-title";
-    if (job.prefix) {
-      const seq = document.createElement("span");
-      seq.className = "seq-badge";
-      seq.textContent = job.prefix.replace(/\s*-$/, "").trim();
-      title.append(seq, document.createTextNode(job.title));
-    } else {
-      title.textContent = job.title;
-    }
-    const badge = document.createElement("span");
-    badge.className = `badge badge-${job.status}`;
-    badge.textContent = STATUS_LABELS[job.status] || job.status;
-    top.append(title, badge);
-
-    const meta = document.createElement("div");
-    meta.className = "job-meta";
-    const parts = [job.format.toUpperCase()];
-    if (job.format === "mp4") parts.push(job.quality === "best" ? "Ən yaxşı" : `${job.quality}p`);
-    parts.push(`${Math.round(job.percent || 0)}%`);
-    if (job.fileSize) parts.push(formatBytes(job.fileSize));
-    else if (job.size) parts.push(job.size);
-    if (job.speed) parts.push(job.speed);
-    if (job.eta) parts.push(`ETA ${job.eta}`);
-    meta.textContent = parts.join(" · ");
-
-    const track = document.createElement("div");
-    track.className = "progress-track";
-    track.style.marginBottom = "0";
-    const fill = document.createElement("div");
-    fill.className =
-      "progress-fill" +
-      (job.status === "downloading"
-        ? " is-active"
-        : job.status === "completed"
-          ? " is-ok"
-          : job.status === "error"
-            ? " is-err"
-            : "");
-    fill.style.width = `${job.status === "completed" ? 100 : job.percent || 0}%`;
-    track.appendChild(fill);
-
-    card.append(top, meta, track);
-
-    if (job.status === "completed" && job.dir) {
-      const savedPath = document.createElement("div");
-      savedPath.className = "job-path";
-      savedPath.textContent = `Qovluq: ${job.dir}${job.fileName ? " / " + job.fileName : ""}`;
-      card.appendChild(savedPath);
-    }
-
-    if (job.error) {
-      const err = document.createElement("div");
-      err.className = "job-err";
-      err.textContent = job.error;
-      card.appendChild(err);
-    }
-
-    const actions = document.createElement("div");
-    actions.className = "job-actions";
-
-    const addBtn = (label, cls, fn) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = `btn btn-sm ${cls}`;
-      b.textContent = label;
-      b.addEventListener("click", fn);
-      actions.appendChild(b);
-    };
-
-    if (job.status === "downloading") {
-      addBtn("Pauza", "btn-secondary", () => jobAction(job.id, "pause"));
-      addBtn("Dayandır", "btn-danger", () => jobAction(job.id, "cancel"));
-    } else if (job.status === "paused") {
-      addBtn("Davam et", "btn-accent", () => jobAction(job.id, "resume"));
-      addBtn("Dayandır", "btn-danger", () => jobAction(job.id, "cancel"));
-    } else if (job.status === "queued") {
-      addBtn("Ləğv et", "btn-danger", () => jobAction(job.id, "cancel"));
-    } else if (job.status === "error" || job.status === "cancelled") {
-      addBtn("Yenidən cəhd et", "btn-accent", () => jobAction(job.id, "retry"));
-    } else if (job.status === "completed") {
-      addBtn("Qovluğu aç", "btn-ok", () => openFolder(job.dir));
-      const dl = document.createElement("a");
-      dl.className = "btn btn-sm btn-secondary";
-      dl.href = `/api/jobs/${job.id}/file`;
-      dl.textContent = "Brauzerdə endir";
-      actions.appendChild(dl);
-    }
-
-    if (job.status !== "downloading") {
-      addBtn("Sil", "btn-ghost", () => deleteJob(job.id));
-    }
-
-    card.appendChild(actions);
-    return card;
-  }
-
-  function renderEmptyState(filtered) {
-    const empty = document.createElement("div");
-    empty.className = "empty-state";
-
-    const icon = document.createElement("span");
-    icon.className = "empty-icon";
-    icon.setAttribute("aria-hidden", "true");
-    icon.textContent = filtered ? "⌕" : "↓";
-
-    const title = document.createElement("div");
-    title.className = "empty-title";
-    title.textContent = filtered ? "Bu filtr üzrə nəticə yoxdur" : "Yükləmə növbəsi boşdur";
-
-    const sub = document.createElement("p");
-    sub.className = "small muted";
-    sub.textContent = filtered
-      ? "Digər filtrə keçib bütün işlərə baxa bilərsiniz."
-      : "Yuxarıda YouTube linki daxil edib dərhal başlaya bilərsiniz.";
-
-    empty.append(icon, title, sub);
-
-    if (!filtered) {
-      const steps = document.createElement("div");
-      steps.className = "empty-steps";
-      for (const s of ["1. Linki yapışdır", "2. Formatı seç", "3. Canlı izlə & endir"]) {
-        const chip = document.createElement("span");
-        chip.className = "step-chip";
-        chip.textContent = s;
-        steps.appendChild(chip);
-      }
-      empty.appendChild(steps);
-    }
-
-    return empty;
-  }
-
-  function renderQueue() {
-    els.queueList.textContent = "";
-    const all = Array.from(jobsMap.values()).sort((a, b) => b.createdAt - a.createdAt);
-    const list = all.filter(matchesFilter);
-    updateFilterCounts();
-    if (!list.length) {
-      els.queueList.appendChild(renderEmptyState(all.length > 0));
-      return;
-    }
-    for (const job of list) {
-      els.queueList.appendChild(buildJobCard(job));
-    }
-  }
-
-  async function jobAction(id, action) {
-    try {
-      await api(`/api/jobs/${id}/${action}`, { method: "POST" });
-    } catch (err) {
-      toast(err.message, "err");
-    }
-  }
-
-  async function deleteJob(id) {
-    try {
-      await api(`/api/jobs/${id}`, { method: "DELETE" });
-    } catch (err) {
-      toast(err.message, "err");
-    }
-  }
-
-  function connectSse() {
-    const es = new EventSource("/api/events");
-    es.onopen = () => {
-      setPill(els.pillSse, "canlı əlaqə OK", "ok");
-      els.mobileSseDot.className = "mobile-dot is-ok";
-    };
-    es.onerror = () => {
-      setPill(els.pillSse, "yenidən qoşulur…", "err");
-      els.mobileSseDot.className = "mobile-dot is-err";
-    };
-    es.addEventListener("snapshot", (ev) => {
-      const snap = JSON.parse(ev.data);
-      jobsMap = new Map(snap.jobs.map((j) => [j.id, j]));
-      renderStats(snap.stats);
-      renderQueue();
-    });
-    es.addEventListener("job", (ev) => {
-      const job = JSON.parse(ev.data);
-      jobsMap.set(job.id, job);
-      updateFilterCounts();
-      const existing = els.queueList.querySelector(`[data-job-id="${job.id}"]`);
-      if (existing && matchesFilter(job)) {
-        existing.replaceWith(buildJobCard(job));
-      } else {
-        renderQueue();
-      }
-    });
-    es.addEventListener("stats", (ev) => {
-      renderStats(JSON.parse(ev.data));
-    });
-  }
-
-  async function enqueueItems(items, extraOptions = {}) {
-    try {
-      await api("/api/jobs", {
-        method: "POST",
-        body: JSON.stringify({ items, options: getOptions(extraOptions) }),
-      });
-      toast(`${items.length} video növbəyə əlavə edildi.`, "ok");
-    } catch (err) {
-      toast(err.message, "err");
-    }
-  }
-
-  els.form.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  async function fetchList(append = false) {
     const url = els.urlInput.value.trim();
-    if (!url) {
-      toast("YouTube linkini daxil edin.", "err");
-      els.urlInput.focus();
+    const det = detectClientPlatform(url);
+    if (!det.ok) {
+      toast(det.error, "err");
       return;
     }
+
     els.fetchBtn.disabled = true;
     els.fetchBtn.classList.add("is-loading");
-    els.fetchBtn.querySelector(".btn-label").textContent = "Axtarılır…";
     try {
-      const info = await api("/api/info", { method: "POST", body: JSON.stringify({ url }) });
-      playlistEntries = info.entries || [];
-      if (!playlistEntries.length) {
-        els.playlistSection.hidden = true;
-        toast(
-          "Heç bir video tapılmadı. Playlist gizli/boş ola bilər və ya yt-dlp versiyası köhnədir (yeniləyin: ./setup.sh).",
-          "err"
-        );
-        return;
+      const opts = getOptions();
+      const limitVal = els.profileLimit ? els.profileLimit.value : "50";
+      const limit = limitVal === "all" ? undefined : Number.parseInt(limitVal, 10);
+
+      let data;
+      if (activeTab === "profile") {
+        data = await api("/api/profile/list", {
+          method: "POST",
+          body: JSON.stringify({
+            url,
+            section: activeSection,
+            limit,
+            cursor: append ? nextCursor : 1,
+            cookiesFile: opts.cookiesFile,
+            cookiesFromBrowser: opts.cookiesFromBrowser,
+          }),
+        });
+      } else {
+        data = await api("/api/info", {
+          method: "POST",
+          body: JSON.stringify({
+            url,
+            cookiesFile: opts.cookiesFile,
+            cookiesFromBrowser: opts.cookiesFromBrowser,
+          }),
+        });
       }
-      playlistTitle = info.title || "Video siyahısı";
-      selectedIds = new Set(playlistEntries.map((x) => x.id));
+
+      currentPlatform = data.platform || det.platform;
+      currentProfile = data.profile || null;
+      nextCursor = data.nextCursor || null;
+      els.btnLoadMore.hidden = !data.hasMore;
+
+      if (!append) {
+        playlistEntries = Array.isArray(data.entries) ? data.entries : [];
+        selectedIds = new Set(playlistEntries.map((e) => e.id));
+      } else {
+        const existingIds = new Set(playlistEntries.map((e) => e.id));
+        for (const e of data.entries || []) {
+          if (!existingIds.has(e.id)) {
+            playlistEntries.push(e);
+            selectedIds.add(e.id);
+          }
+        }
+      }
+
+      playlistTitle = data.title || "Media";
       els.playlistTitle.textContent = playlistTitle;
+      els.playlistMeta.textContent = `${playlistEntries.length} element tapıldı`;
+      renderProfileCard(currentProfile);
       els.playlistSection.hidden = false;
       renderPlaylist();
-      els.playlistSection.scrollIntoView({ behavior: "smooth", block: "start" });
-      toast(`${playlistEntries.length} video siyahıya alındı.`, "ok");
     } catch (err) {
       toast(err.message, "err");
     } finally {
       els.fetchBtn.disabled = false;
       els.fetchBtn.classList.remove("is-loading");
-      els.fetchBtn.querySelector(".btn-label").textContent = "Siyahını al";
     }
-  });
+  }
 
-  els.quickBtn.addEventListener("click", async () => {
-    const url = els.urlInput.value.trim();
-    if (!url) {
-      toast("YouTube linkini daxil edin.", "err");
-      els.urlInput.focus();
+  async function enqueueItems(items, asZip = false) {
+    if (!items.length) {
+      toast("Ən azı bir element seçin.", "err");
       return;
     }
-    await enqueueItems([{ id: "", title: url, url }]);
-  });
-
-  els.urlInput.addEventListener("input", updateUrlHint);
-  els.clearUrlBtn.addEventListener("click", () => {
-    els.urlInput.value = "";
-    updateUrlHint();
-    els.urlInput.focus();
-  });
-
-  els.pasteBtn.addEventListener("click", async () => {
     try {
-      const txt = await navigator.clipboard.readText();
-      if (txt) {
-        els.urlInput.value = txt.trim();
-        updateUrlHint();
-        toast("Link yapışdırıldı.", "ok");
-      }
-    } catch {
-      toast("Clipboard icazəsi verilmədi — Ctrl+V ilə yapışdırın.", "err");
+      const opts = getOptions({
+        playlistTitle,
+        platform: currentPlatform || "media",
+        username: currentProfile ? currentProfile.username : "",
+        section: activeTab === "profile" ? activeSection : "media",
+        zip: asZip,
+      });
+      await api("/api/jobs", {
+        method: "POST",
+        body: JSON.stringify({ items, options: opts, platform: opts.platform, zip: asZip }),
+      });
+      toast(asZip ? `${items.length} element ZIP növbəsinə əlavə edildi.` : `${items.length} element növbəyə əlavə edildi.`, "ok");
+    } catch (err) {
+      toast(err.message, "err");
     }
+  }
+
+  async function handleQuickDownload() {
+    const url = els.urlInput.value.trim();
+    const det = detectClientPlatform(url);
+    if (!det.ok) {
+      toast(det.error, "err");
+      return;
+    }
+    await enqueueItems([{ url, title: det.label }], false);
+  }
+
+  function renderBatches() {
+    const batches = Array.from(batchesMap.values()).sort((a, b) => b.createdAt - a.createdAt);
+    els.batchesSection.hidden = batches.length === 0;
+    els.batchList.textContent = "";
+
+    for (const b of batches) {
+      const row = document.createElement("div");
+      row.className = "job-card";
+
+      const head = document.createElement("div");
+      head.className = "job-head";
+
+      const title = document.createElement("strong");
+      title.textContent = b.zipName;
+
+      const status = document.createElement("span");
+      status.className = "job-status";
+      status.textContent = b.summary || (b.status === "zipping" ? "ZIP hazırlanır…" : "Yüklənir…");
+
+      head.appendChild(title);
+      head.appendChild(status);
+      row.appendChild(head);
+
+      const actions = document.createElement("div");
+      actions.className = "job-actions";
+      if (b.status === "completed") {
+        const dl = document.createElement("a");
+        dl.className = "btn btn-primary btn-sm";
+        dl.href = `/api/batches/${b.id}/file`;
+        dl.textContent = "ZIP endir";
+        actions.appendChild(dl);
+      }
+      if (b.errorCount > 0) {
+        const retryBtn = document.createElement("button");
+        retryBtn.type = "button";
+        retryBtn.className = "btn btn-secondary btn-sm";
+        retryBtn.textContent = `Xətaları təkrar cəhd et (${b.errorCount})`;
+        retryBtn.addEventListener("click", async () => {
+          try {
+            await api(`/api/batches/${b.id}/retry`, { method: "POST", body: "{}" });
+            toast("Uğursuz elementlər yenidən növbəyə qoyuldu.", "ok");
+          } catch (err) {
+            toast(err.message, "err");
+          }
+        });
+        actions.appendChild(retryBtn);
+      }
+      if (actions.children.length) row.appendChild(actions);
+      els.batchList.appendChild(row);
+    }
+  }
+
+  function renderQueue() {
+    const jobs = Array.from(jobsMap.values()).sort((a, b) => b.createdAt - a.createdAt);
+    const total = jobs.length;
+    const completed = jobs.filter((j) => j.status === "completed").length;
+    const failed = jobs.filter((j) => j.status === "error").length;
+    const active = jobs.filter((j) => j.status === "downloading" || j.status === "paused" || j.status === "queued").length;
+
+    els.statTotal.textContent = String(total);
+    els.statActive.textContent = String(active);
+    els.statCompleted.textContent = String(completed);
+    els.statFailed.textContent = String(failed);
+    els.cntAll.textContent = String(total);
+    els.cntActive.textContent = String(active);
+    els.cntCompleted.textContent = String(completed);
+    els.cntError.textContent = String(failed);
+
+    const avg = total
+      ? Math.round(jobs.reduce((s, j) => s + (j.status === "completed" ? 100 : j.percent || 0), 0) / total)
+      : 0;
+    els.globalFill.style.width = `${avg}%`;
+    els.globalText.textContent = total ? `Ümumi irəliləyiş: ${avg}% (${completed}/${total} hazır)` : "Hələ aktiv yükləmə yoxdur.";
+
+    const visible = jobs.filter((j) => {
+      if (activeFilter === "active") return j.status === "downloading" || j.status === "paused" || j.status === "queued";
+      if (activeFilter === "completed") return j.status === "completed";
+      if (activeFilter === "error") return j.status === "error";
+      return true;
+    });
+
+    els.queueList.textContent = "";
+    for (const job of visible) {
+      const card = document.createElement("div");
+      card.className = `job-card status-${job.status}`;
+
+      const head = document.createElement("div");
+      head.className = "job-head";
+
+      const title = document.createElement("div");
+      title.className = "job-title";
+      title.textContent = `[${(job.platform || "yt").toUpperCase()}] ${job.title}`;
+
+      const badge = document.createElement("span");
+      badge.className = "job-status";
+      badge.textContent = STATUS_LABELS[job.status] || job.status;
+
+      head.appendChild(title);
+      head.appendChild(badge);
+      card.appendChild(head);
+
+      const bar = document.createElement("div");
+      bar.className = "progress-track";
+      const fill = document.createElement("div");
+      fill.className = "progress-fill";
+      fill.style.width = `${job.status === "completed" ? 100 : job.percent || 0}%`;
+      bar.appendChild(fill);
+      card.appendChild(bar);
+
+      const meta = document.createElement("div");
+      meta.className = "job-meta";
+      const metaParts = [
+        `${job.status === "completed" ? 100 : Math.round(job.percent || 0)}%`,
+        job.size,
+        job.speed,
+        job.eta ? `ETA ${job.eta}` : "",
+        job.fileSize ? formatBytes(job.fileSize) : "",
+        job.error,
+      ].filter(Boolean);
+      meta.textContent = metaParts.join(" · ");
+      card.appendChild(meta);
+
+      const actions = document.createElement("div");
+      actions.className = "job-actions";
+      if (job.status === "downloading") {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn btn-secondary btn-sm";
+        b.textContent = "Pauza";
+        b.onclick = () => api(`/api/jobs/${job.id}/pause`, { method: "POST", body: "{}" }).catch((e) => toast(e.message, "err"));
+        actions.appendChild(b);
+      }
+      if (job.status === "paused") {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn btn-secondary btn-sm";
+        b.textContent = "Davam et";
+        b.onclick = () => api(`/api/jobs/${job.id}/resume`, { method: "POST", body: "{}" }).catch((e) => toast(e.message, "err"));
+        actions.appendChild(b);
+      }
+      if (job.status === "error" || job.status === "cancelled") {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn btn-secondary btn-sm";
+        b.textContent = "Təkrar cəhd";
+        b.onclick = () => api(`/api/jobs/${job.id}/retry`, { method: "POST", body: "{}" }).catch((e) => toast(e.message, "err"));
+        actions.appendChild(b);
+      }
+      if (job.status === "completed" && job.fileName) {
+        const a = document.createElement("a");
+        a.className = "btn btn-primary btn-sm";
+        a.href = `/api/jobs/${job.id}/file`;
+        a.textContent = "Faylı endir";
+        actions.appendChild(a);
+      }
+      if (job.status === "downloading" || job.status === "queued" || job.status === "paused") {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn btn-ghost btn-sm";
+        b.textContent = "Ləğv et";
+        b.onclick = () => api(`/api/jobs/${job.id}/cancel`, { method: "POST", body: "{}" }).catch((e) => toast(e.message, "err"));
+        actions.appendChild(b);
+      }
+      card.appendChild(actions);
+      els.queueList.appendChild(card);
+    }
+  }
+
+  function applySnapshot(snap) {
+    if (!snap) return;
+    jobsMap.clear();
+    for (const j of snap.jobs || []) jobsMap.set(j.id, j);
+    batchesMap.clear();
+    for (const b of snap.batches || []) batchesMap.set(b.id, b);
+    renderQueue();
+    renderBatches();
+  }
+
+  function connectSse() {
+    const es = new EventSource("/api/events");
+    es.onopen = () => {
+      setPill(els.pillSse, "canlı", "ok");
+      if (els.mobileSseDot) els.mobileSseDot.classList.add("is-ok");
+    };
+    es.onerror = () => {
+      setPill(els.pillSse, "kəsildi", "err");
+      if (els.mobileSseDot) els.mobileSseDot.classList.remove("is-ok");
+    };
+    es.addEventListener("snapshot", (ev) => applySnapshot(JSON.parse(ev.data)));
+    es.addEventListener("job", (ev) => {
+      const job = JSON.parse(ev.data);
+      jobsMap.set(job.id, job);
+      renderQueue();
+    });
+    es.addEventListener("batch", (ev) => {
+      const b = JSON.parse(ev.data);
+      batchesMap.set(b.id, b);
+      renderBatches();
+    });
+    es.addEventListener("queue_paused", (ev) => {
+      const d = JSON.parse(ev.data);
+      toast(d.reason || "Növbə dayandırıldı.", "err");
+    });
+  }
+
+  async function handleConvert(e) {
+    e.preventDefault();
+    const file = els.convFile.files && els.convFile.files[0];
+    if (!file) {
+      toast("Fayl seçin.", "err");
+      return;
+    }
+    els.btnConvert.disabled = true;
+    els.btnConvert.textContent = "Çevrilir…";
+    els.convResult.hidden = true;
+    try {
+      const fd = new FormData();
+      fd.append("bitrate", els.convBitrate.value);
+      fd.append("title", els.convTitle.value.trim());
+      fd.append("artist", els.convArtist.value.trim());
+      fd.append("file", file);
+
+      const res = await fetch("/api/convert", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Çevirmə xətası");
+
+      els.convResult.textContent = "";
+      const txt = document.createElement("span");
+      txt.textContent = `Hazırdır: ${data.fileName} (${formatBytes(data.fileSize)})`;
+      const link = document.createElement("a");
+      link.className = "btn btn-primary btn-sm";
+      link.href = data.downloadUrl;
+      link.textContent = "MP3 endir";
+      els.convResult.appendChild(txt);
+      els.convResult.appendChild(link);
+      els.convResult.hidden = false;
+      toast("MP3 hazırdır!", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      els.btnConvert.disabled = false;
+      els.btnConvert.textContent = "MP3-ə çevir";
+    }
+  }
+
+  // Event bindings
+  const prefs = loadPrefs();
+  applyTheme(prefs.theme || "dark");
+  if (prefs.format) syncFormatUi(prefs.format);
+  if (prefs.quality) els.qualitySelect.value = prefs.quality;
+  if (prefs.bitrate && els.bitrateSelect) els.bitrateSelect.value = prefs.bitrate;
+  if (prefs.concurrency) els.concSelect.value = prefs.concurrency;
+
+  els.themeBtn.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme");
+    applyTheme(cur === "dark" ? "light" : "dark");
+    savePrefs();
   });
+
+  for (const tab of els.modeTabs) {
+    tab.addEventListener("click", () => switchTab(tab.dataset.tab));
+  }
+
+  for (const btn of els.sectionBtns) {
+    btn.addEventListener("click", () => {
+      activeSection = btn.dataset.section;
+      for (const b of els.sectionBtns) b.classList.toggle("is-active", b === btn);
+    });
+  }
 
   for (const btn of els.segBtns) {
     btn.addEventListener("click", () => {
@@ -688,28 +855,34 @@
     });
   }
 
-  for (const tab of els.filterTabs) {
-    tab.addEventListener("click", () => {
-      activeFilter = tab.dataset.filter;
-      for (const t of els.filterTabs) {
-        const active = t === tab;
-        t.classList.toggle("is-active", active);
-        t.setAttribute("aria-selected", String(active));
-      }
-      renderQueue();
-    });
-  }
-
-  els.btnDownloadSelected.addEventListener("click", async () => {
-    const chosen = playlistEntries
-      .filter((x) => selectedIds.has(x.id))
-      .sort((a, b) => (a.index || 0) - (b.index || 0));
-    if (!chosen.length) return;
-    await enqueueItems(chosen, { playlistTitle });
+  els.urlInput.addEventListener("input", updateUrlHint);
+  els.clearUrlBtn.addEventListener("click", () => {
+    els.urlInput.value = "";
+    updateUrlHint();
+    els.urlInput.focus();
+  });
+  els.pasteBtn.addEventListener("click", async () => {
+    try {
+      const txt = await navigator.clipboard.readText();
+      els.urlInput.value = txt.trim();
+      updateUrlHint();
+    } catch {
+      toast("Buferdən oxumaq mümkün olmadı.", "err");
+    }
   });
 
+  els.form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    fetchList(false);
+  });
+  els.quickBtn.addEventListener("click", handleQuickDownload);
+  if (els.btnLoadMore) {
+    els.btnLoadMore.addEventListener("click", () => fetchList(true));
+  }
+
+  els.playlistSearch.addEventListener("input", renderPlaylist);
   els.btnSelAll.addEventListener("click", () => {
-    selectedIds = new Set(playlistEntries.map((x) => x.id));
+    selectedIds = new Set(playlistEntries.map((e) => e.id));
     renderPlaylist();
   });
   els.btnSelNone.addEventListener("click", () => {
@@ -718,65 +891,47 @@
   });
   els.btnSelInvert.addEventListener("click", () => {
     const next = new Set();
-    for (const item of playlistEntries) {
-      if (!selectedIds.has(item.id)) next.add(item.id);
-    }
+    for (const e of playlistEntries) if (!selectedIds.has(e.id)) next.add(e.id);
     selectedIds = next;
     renderPlaylist();
   });
-  els.playlistSearch.addEventListener("input", renderPlaylist);
 
-  els.btnClearFinished.addEventListener("click", async () => {
-    try {
-      await api("/api/jobs/clear", { method: "POST" });
-      toast("Bitmiş işlər təmizləndi.", "ok");
-    } catch (err) {
-      toast(err.message, "err");
-    }
+  els.btnDownloadSelected.addEventListener("click", () => {
+    const chosen = playlistEntries.filter((e) => selectedIds.has(e.id));
+    enqueueItems(chosen, false);
+  });
+  els.btnDownloadZip.addEventListener("click", () => {
+    const chosen = playlistEntries.filter((e) => selectedIds.has(e.id));
+    enqueueItems(chosen, true);
   });
 
-  els.themeBtn.addEventListener("click", () => {
-    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    applyTheme(next);
-    savePrefs();
-  });
-  els.formatSelect.addEventListener("change", () => {
-    syncFormatUi(els.formatSelect.value);
-    savePrefs();
-  });
-  els.qualitySelect.addEventListener("change", savePrefs);
-  els.concSelect.addEventListener("change", savePrefs);
-  if (els.concMaxBtn) {
-    els.concMaxBtn.addEventListener("click", () => {
-      const maxVal = getMaxConcurrency();
-      rebuildConcurrencyOptions(maxVal);
-      els.concSelect.value = String(maxVal);
-      savePrefs();
-      toast(`Paralel yükləmə maksimuma təyin edildi: ${maxVal} axın`, "ok");
+  for (const ft of els.filterTabs) {
+    ft.addEventListener("click", () => {
+      activeFilter = ft.dataset.filter;
+      for (const t of els.filterTabs) {
+        t.classList.toggle("is-active", t === ft);
+        t.setAttribute("aria-selected", String(t === ft));
+      }
+      renderQueue();
     });
   }
 
-  const prefs = loadPrefs();
-  applyTheme(prefs.theme || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
-  syncFormatUi(prefs.format || "mp4");
-  if (prefs.quality) els.qualitySelect.value = prefs.quality;
-  rebuildConcurrencyOptions(prefs.concurrency || 2);
-  updateUrlHint();
+  els.btnClearFinished.addEventListener("click", () => {
+    api("/api/jobs/clear", { method: "POST", body: "{}" }).catch((e) => toast(e.message, "err"));
+  });
 
-  if (els.destPickBtn) {
-    els.destPickBtn.addEventListener("click", pickDestFolder);
-  }
-  if (els.destSaveBtn) {
-    els.destSaveBtn.addEventListener("click", () => saveDestFolder());
-  }
-  if (els.destOpenBtn) {
-    els.destOpenBtn.addEventListener("click", () => openFolder());
-  }
+  els.destPickBtn.addEventListener("click", pickDestFolder);
+  els.destSaveBtn.addEventListener("click", saveDestFolder);
+  els.destOpenBtn.addEventListener("click", openDestFolder);
   for (const chip of els.destPresetBtns) {
     chip.addEventListener("click", () => {
-      const target = configPresets[chip.dataset.preset];
-      if (target) saveDestFolder(target);
+      const p = configPresets[chip.dataset.preset];
+      if (p) els.destInput.value = p;
     });
+  }
+
+  if (els.convertForm) {
+    els.convertForm.addEventListener("submit", handleConvert);
   }
 
   loadConfig();

@@ -4,3 +4,8 @@ __pycache__/
 yt-dlp
 yt-dlp.exe
 ytdownloader_log.txt
+cookies.txt
+*cookies*.txt
+*.zip
+*.tmp
+.archives/

@@ -39,6 +39,15 @@ if errorlevel 1 (
   echo [OK] ffmpeg tapildi
 )
 
+where gallery-dl >nul 2>&1
+if errorlevel 1 (
+  echo [YOXDUR] gallery-dl tapilmadi.
+  echo   Qurasdirmaq ucun: pip install -U gallery-dl
+  set "MISSING=1"
+) else (
+  for /f "delims=" %%v in ('gallery-dl --version') do echo [OK] gallery-dl %%v
+)
+
 echo.
 echo Web testleri ise salinir...
 pushd "%WEB_DIR%"

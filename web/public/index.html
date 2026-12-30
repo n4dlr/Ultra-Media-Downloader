@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="YouTube Ultra Downloader v4.0 — Node.js backend və canlı SSE proqresli müasir veb yükləyici.">
-  <title>YouTube to MP3 / MP4 &amp; Playlist Installer — v4.0</title>
+  <meta name="description" content="Ultra Media Downloader v5.0 — YouTube, TikTok, Instagram yükləyici, ZIP ixracı və MP3 çevirici.">
+  <title>Ultra Media Downloader — v5.0</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ef4444'/%3E%3Cpolygon points='13,9 24,16 13,23' fill='%23fff'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -18,8 +18,8 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="8,5 20,12 8,19"/></svg>
         </span>
         <div class="brand-text">
-          <span class="brand-title">YT to MP3 / MP4</span>
-          <span class="brand-sub">Playlist Installer · v4.0</span>
+          <span class="brand-title">Ultra Media Downloader</span>
+          <span class="brand-sub">YouTube · TikTok · Instagram · v5.0</span>
         </div>
       </div>
 
@@ -28,6 +28,10 @@
           <span class="pill" id="pill-ytdlp">
             <span class="pill-dot"></span>
             <span class="pill-label">yt-dlp …</span>
+          </span>
+          <span class="pill" id="pill-gallerydl">
+            <span class="pill-dot"></span>
+            <span class="pill-label">gallery-dl …</span>
           </span>
           <span class="pill" id="pill-ffmpeg">
             <span class="pill-dot"></span>
@@ -50,140 +54,231 @@
     <section class="card hero-card">
       <div class="hero-top">
         <div class="hero-copy">
-          <span class="eyebrow">YouTube to MP3 / MP4 · Playlist Installer</span>
-          <h1>Video və playlistləri <span class="grad-text">sürətli</span> yüklə</h1>
-          <p class="muted">Tək YouTube videosunu MP3/MP4/WAV-a çevir və ya bütün playlisti eyni anda yüklə. Paralel yükləmə sayı playlistdəki video sayına qədər artırıla bilər.</p>
+          <span class="eyebrow">YouTube · TikTok · Instagram · MP3 &amp; ZIP</span>
+          <h1>Çoxplatformalı media <span class="grad-text">sürətli</span> yükləyici</h1>
+          <p class="muted">YouTube, TikTok və Instagram video, karusel, profil şəkli (DP), highlight və repostlarını yükləyin, ZIP kimi ixrac edin və ya MP3-ə çevirin.</p>
         </div>
       </div>
 
-      <form id="fetch-form" class="url-form" novalidate>
-        <div class="url-row">
-          <div class="input-wrap">
-            <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-            </svg>
-            <input
-              type="url"
-              id="url-input"
-              class="input url-input"
-              placeholder="https://www.youtube.com/watch?v=... və ya playlist linki"
-              aria-label="YouTube video və ya playlist linki"
-              autocomplete="off"
-              spellcheck="false"
-              required
-            >
-            <button type="button" class="input-clear" id="btn-clear-url" aria-label="Linki təmizlə" hidden>×</button>
-          </div>
-          <button type="button" class="btn btn-secondary" id="btn-paste">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-            </svg>
-            <span>Yapışdır</span>
-          </button>
-        </div>
+      <div class="mode-tabs" role="tablist" aria-label="Əsas bölmələr">
+        <button type="button" class="mode-tab is-active" data-tab="video" role="tab" aria-selected="true">Video</button>
+        <button type="button" class="mode-tab" data-tab="profile" role="tab" aria-selected="false">Profil</button>
+        <button type="button" class="mode-tab" data-tab="converter" role="tab" aria-selected="false">Çevirici (MP3)</button>
+      </div>
 
-        <div class="url-hint" id="url-hint" aria-live="polite"></div>
-
-        <div class="format-bar">
-          <div class="seg-group" role="group" aria-label="Format seçimi">
-            <button type="button" class="seg-btn is-active" data-format="mp4">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10,9 16,12 10,15" fill="currentColor" stroke="none"/></svg>
-              <span>MP4 Video</span>
-            </button>
-            <button type="button" class="seg-btn" data-format="mp3">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-              <span>MP3 Audio</span>
-            </button>
-            <button type="button" class="seg-btn" data-format="wav">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h2l2-7 4 14 4-10 2 3h4"/></svg>
-              <span>WAV</span>
+      <div id="tab-panel-main">
+        <form id="fetch-form" class="url-form" novalidate>
+          <div class="url-row">
+            <div class="input-wrap">
+              <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+              </svg>
+              <input
+                type="url"
+                id="url-input"
+                class="input url-input"
+                placeholder="YouTube, TikTok və ya Instagram linkini yapışdırın..."
+                aria-label="Media linki"
+                autocomplete="off"
+                spellcheck="false"
+                required
+              >
+              <span class="platform-badge" id="platform-badge" hidden></span>
+              <button type="button" class="input-clear" id="btn-clear-url" aria-label="Linki təmizlə" hidden>×</button>
+            </div>
+            <button type="button" class="btn btn-secondary" id="btn-paste">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <span>Yapışdır</span>
             </button>
           </div>
-        </div>
 
-        <div class="options-grid">
-          <label class="field sr-only-desktop" id="format-field">
-            <span>Format</span>
-            <select id="format-select" class="input">
-              <option value="mp4">MP4 (Video)</option>
-              <option value="mp3">MP3 (Audio)</option>
-              <option value="wav">WAV (Lossless)</option>
-            </select>
-          </label>
-          <label class="field" id="quality-field">
-            <span>Video keyfiyyəti</span>
-            <select id="quality-select" class="input">
-              <option value="best">Ən yaxşı (Auto)</option>
-              <option value="1080">1080p (Full HD)</option>
-              <option value="720">720p (HD)</option>
-              <option value="480">480p (SD)</option>
-              <option value="360">360p (Kiçik)</option>
-            </select>
-          </label>
-          <div class="field">
-            <label for="concurrency-select">Paralel yükləmə <span class="field-note" id="conc-note">(maks. 10)</span></label>
-            <div class="conc-row">
-              <select id="concurrency-select" class="input">
-                <option value="1">1 axın</option>
-                <option value="2" selected>2 axın (Tövsiyə)</option>
-                <option value="3">3 axın</option>
-                <option value="4">4 axın</option>
-                <option value="6">6 axın</option>
-                <option value="8">8 axın</option>
-                <option value="10">10 axın</option>
+          <div class="url-hint" id="url-hint" aria-live="polite"></div>
+
+          <div id="profile-controls" class="profile-controls" hidden>
+            <div class="chip-row" role="group" aria-label="Profil bölməsi">
+              <button type="button" class="btn btn-secondary btn-sm section-btn is-active" data-section="posts">Postlar / Videolar</button>
+              <button type="button" class="btn btn-secondary btn-sm section-btn" data-section="avatar">Profil şəkli (DP)</button>
+              <button type="button" class="btn btn-secondary btn-sm section-btn" data-section="highlights">Highlights</button>
+              <button type="button" class="btn btn-secondary btn-sm section-btn" data-section="reposts">Repostlar</button>
+            </div>
+            <label class="field inline-field">
+              <span>Limit</span>
+              <select id="profile-limit" class="input">
+                <option value="50" selected>50 element</option>
+                <option value="200">200 element</option>
+                <option value="all">Hamısı</option>
               </select>
-              <button type="button" class="btn btn-secondary btn-conc-max" id="btn-conc-max" title="Playlistdəki video sayına qədər maksimum paralel yükləmə">Maks</button>
+            </label>
+          </div>
+
+          <div class="format-bar">
+            <div class="seg-group" role="group" aria-label="Format seçimi">
+              <button type="button" class="seg-btn is-active" data-format="mp4">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10,9 16,12 10,15" fill="currentColor" stroke="none"/></svg>
+                <span>MP4 Video</span>
+              </button>
+              <button type="button" class="seg-btn" data-format="mp3">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                <span>MP3 Audio</span>
+              </button>
+              <button type="button" class="seg-btn" data-format="wav">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h2l2-7 4 14 4-10 2 3h4"/></svg>
+                <span>WAV</span>
+              </button>
             </div>
           </div>
-        </div>
 
-        <div class="dest-box">
-          <div class="dest-head">
-            <label for="dest-input" class="dest-label">Hədəf qovluq <span class="muted small">(birbaşa buraya yüklənir)</span></label>
-            <div class="dest-presets" id="dest-presets">
-              <button type="button" class="preset-chip" data-preset="downloads">Downloads</button>
-              <button type="button" class="preset-chip" data-preset="desktop">Desktop</button>
-              <button type="button" class="preset-chip" data-preset="music">Music</button>
-              <button type="button" class="preset-chip" data-preset="videos">Videos</button>
+          <div class="options-grid">
+            <label class="field sr-only-desktop" id="format-field">
+              <span>Format</span>
+              <select id="format-select" class="input">
+                <option value="mp4">MP4 (Video)</option>
+                <option value="mp3">MP3 (Audio)</option>
+                <option value="wav">WAV (Lossless)</option>
+              </select>
+            </label>
+            <label class="field" id="quality-field">
+              <span>Video keyfiyyəti</span>
+              <select id="quality-select" class="input">
+                <option value="best">Ən yaxşı (Auto)</option>
+                <option value="1080">1080p (Full HD)</option>
+                <option value="720">720p (HD)</option>
+                <option value="480">480p (SD)</option>
+                <option value="360">360p (Kiçik)</option>
+              </select>
+            </label>
+            <label class="field" id="bitrate-field" hidden>
+              <span>MP3 bitreyti</span>
+              <select id="bitrate-select" class="input">
+                <option value="128">128 kbps</option>
+                <option value="192" selected>192 kbps (Standart)</option>
+                <option value="320">320 kbps (Yüksək)</option>
+              </select>
+            </label>
+            <div class="field">
+              <label for="concurrency-select">Paralel yükləmə <span class="field-note" id="conc-note">(IG: 1, TT: maks 3)</span></label>
+              <div class="conc-row">
+                <select id="concurrency-select" class="input">
+                  <option value="1">1 axın</option>
+                  <option value="2" selected>2 axın (Tövsiyə)</option>
+                  <option value="3">3 axın</option>
+                  <option value="4">4 axın</option>
+                  <option value="6">6 axın</option>
+                  <option value="8">8 axın</option>
+                  <option value="10">10 axın</option>
+                </select>
+                <button type="button" class="btn btn-secondary btn-conc-max" id="btn-conc-max" title="Playlistdəki video sayına qədər maksimum paralel yükləmə">Maks</button>
+              </div>
             </div>
           </div>
-          <div class="dest-row">
-            <input
-              type="text"
-              id="dest-input"
-              class="input mono"
-              placeholder="~/Downloads/YouTube Ultra"
-              aria-label="Hədəf qovluq yolu"
-              spellcheck="false"
-            >
-            <button type="button" class="btn btn-accent" id="btn-pick-dest">Qovluq seç…</button>
-            <button type="button" class="btn btn-secondary" id="btn-save-dest">Saxla</button>
-            <button type="button" class="btn btn-ghost" id="btn-open-dest">Qovluğu aç</button>
-          </div>
-          <label class="toggle-line">
-            <input type="checkbox" id="chk-number-prefix" checked>
-            <span>Playlist sırası ilə nömrələ (<strong>01 -</strong>, <strong>02 -</strong>, ...) və ayrı qovluğa yığ</span>
-          </label>
-        </div>
 
-        <div class="action-row">
-          <button type="submit" class="btn btn-primary" id="btn-fetch">
-            <span class="btn-spinner" aria-hidden="true"></span>
-            <svg class="btn-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
-              <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
-            </svg>
-            <span class="btn-label">Siyahını al</span>
-          </button>
-          <button type="button" class="btn btn-accent" id="btn-quick-download">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-            </svg>
-            <span>Birbaşa yüklə</span>
-          </button>
-        </div>
-      </form>
+          <details class="cookie-box" id="cookie-box">
+            <summary>Cookie / Giriş parametrləri (Instagram və ya məhdud məzmun üçün)</summary>
+            <div class="cookie-inner">
+              <p class="warn-banner" id="cookie-warning">
+                Diqqət: Avtomatlaşdırma hesabın məhdudlaşdırılmasına səbəb ola bilər. Əsas hesabınızı istifadə etməyin. Yalnız açıq hesablar yüklənir.
+              </p>
+              <div class="options-grid">
+                <label class="field">
+                  <span>Brauzerdən cookie</span>
+                  <select id="cookie-browser" class="input">
+                    <option value="">İstifadə etmə</option>
+                    <option value="chrome">Chrome</option>
+                    <option value="firefox">Firefox</option>
+                    <option value="edge">Edge</option>
+                    <option value="brave">Brave</option>
+                    <option value="safari">Safari</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Və ya cookies.txt fayl yolu</span>
+                  <input type="text" id="cookie-file" class="input mono" placeholder="/yol/cookies.txt" spellcheck="false">
+                </label>
+              </div>
+            </div>
+          </details>
+
+          <div class="dest-box">
+            <div class="dest-head">
+              <label for="dest-input" class="dest-label">Hədəf qovluq <span class="muted small">(birbaşa buraya yüklənir)</span></label>
+              <div class="dest-presets" id="dest-presets">
+                <button type="button" class="preset-chip" data-preset="downloads">Downloads</button>
+                <button type="button" class="preset-chip" data-preset="desktop">Desktop</button>
+                <button type="button" class="preset-chip" data-preset="music">Music</button>
+                <button type="button" class="preset-chip" data-preset="videos">Videos</button>
+              </div>
+            </div>
+            <div class="dest-row">
+              <input
+                type="text"
+                id="dest-input"
+                class="input mono"
+                placeholder="~/Downloads/YouTube Ultra"
+                aria-label="Hədəf qovluq yolu"
+                spellcheck="false"
+              >
+              <button type="button" class="btn btn-accent" id="btn-pick-dest">Qovluq seç…</button>
+              <button type="button" class="btn btn-secondary" id="btn-save-dest">Saxla</button>
+              <button type="button" class="btn btn-ghost" id="btn-open-dest">Qovluğu aç</button>
+            </div>
+            <label class="toggle-line">
+              <input type="checkbox" id="chk-number-prefix" checked>
+              <span>Playlist sırası ilə nömrələ (<strong>01 -</strong>, <strong>02 -</strong>, ...) və ayrı qovluğa yığ</span>
+            </label>
+          </div>
+
+          <div class="action-row">
+            <button type="submit" class="btn btn-primary" id="btn-fetch">
+              <span class="btn-spinner" aria-hidden="true"></span>
+              <svg class="btn-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+                <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+              </svg>
+              <span class="btn-label">Siyahını al</span>
+            </button>
+            <button type="button" class="btn btn-accent" id="btn-quick-download">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span>Birbaşa yüklə</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div id="tab-panel-converter" hidden>
+        <form id="convert-form" class="url-form" novalidate>
+          <div class="options-grid">
+            <label class="field">
+              <span>Lokal video/audio fayl seçin (maks. 500 MB)</span>
+              <input type="file" id="conv-file" class="input" accept="video/*,audio/*" required>
+            </label>
+            <label class="field">
+              <span>MP3 bitreyti</span>
+              <select id="conv-bitrate" class="input">
+                <option value="128">128 kbps</option>
+                <option value="192" selected>192 kbps</option>
+                <option value="320">320 kbps</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Başlıq (Title metadata)</span>
+              <input type="text" id="conv-title" class="input" placeholder="İstəyə bağlı">
+            </label>
+            <label class="field">
+              <span>Müəllif (Artist metadata)</span>
+              <input type="text" id="conv-artist" class="input" placeholder="İstəyə bağlı">
+            </label>
+          </div>
+          <div class="action-row">
+            <button type="submit" class="btn btn-primary" id="btn-convert">MP3-ə çevir</button>
+          </div>
+          <div id="conv-result" class="conv-result" hidden></div>
+        </form>
+      </div>
     </section>
 
     <section class="stats-grid" aria-label="Yükləmə statistikası">
@@ -218,12 +313,23 @@
     </section>
 
     <section class="card" id="playlist-section" hidden>
+      <div class="profile-card" id="profile-card" hidden>
+        <img id="profile-avatar" class="profile-avatar" alt="Profil şəkli" width="56" height="56">
+        <div class="profile-info">
+          <strong id="profile-name"></strong>
+          <span id="profile-status" class="status-pill"></span>
+        </div>
+      </div>
+
       <div class="section-head">
         <div>
-          <h2 id="playlist-title">Video siyahısı</h2>
+          <h2 id="playlist-title">Media siyahısı</h2>
           <p class="small muted" id="playlist-meta"></p>
         </div>
-        <button type="button" class="btn btn-primary" id="btn-download-selected">Seçilənləri yüklə (0)</button>
+        <div class="chip-row">
+          <button type="button" class="btn btn-secondary" id="btn-download-zip">ZIP kimi yüklə (0)</button>
+          <button type="button" class="btn btn-primary" id="btn-download-selected">Seçilənləri yüklə (0)</button>
+        </div>
       </div>
 
       <div class="toolbar">
@@ -234,17 +340,28 @@
             id="playlist-search"
             class="input search-input"
             placeholder="Siyahıda axtar..."
-            aria-label="Playlist daxilində axtar"
+            aria-label="Siyahı daxilində axtar"
           >
         </div>
         <div class="chip-row">
           <button type="button" class="btn btn-secondary btn-sm" id="btn-sel-all">Hamısını seç</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-sel-none">Heç birini</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-sel-invert">Tərsinə çevir</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-load-more" hidden>Daha çox yüklə</button>
         </div>
       </div>
 
       <div class="playlist-grid" id="playlist-list"></div>
+    </section>
+
+    <section class="card" id="batches-section" hidden>
+      <div class="section-head">
+        <div>
+          <h2>ZIP Arxivləri</h2>
+          <p class="small muted">Toplu yükləmələr və manifest.json ixracı</p>
+        </div>
+      </div>
+      <div class="queue-list" id="batch-list"></div>
     </section>
 
     <section class="card" id="queue-section">
@@ -272,7 +389,7 @@
   </main>
 
   <footer class="container footer muted small">
-    <span>Yalnız şəxsi və ya icazəli məzmun üçün istifadə edin. Fayllar birbaşa seçdiyiniz hədəf qovluğa ardıcıl saxlanılır və avtomatik silinmir.</span>
+    <span>Yalnız öz məzmununuzu və ya icazəniz olan məzmunu yükləyin. Repostlar başqa müəlliflərə aiddir — platformaların xidmət şərtlərinə əməl edin.</span>
   </footer>
 
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>

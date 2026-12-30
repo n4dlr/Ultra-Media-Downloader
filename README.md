@@ -165,3 +165,27 @@ python3 -m unittest discover -s tests -v
 ## ⚠️ Məsuliyyət qeydi
 
 Yalnız öz məzmununuzu və ya yükləməyə icazəniz olan məzmunu yükləyin. YouTube-un xidmət şərtlərinə və müəllif hüquqlarına əməl edin.
+
+---
+
+## 🆕 v5.0 — Çoxplatformalı Media Yükləyici (`web/`)
+
+### Əsas yeniliklər
+- **Platformalar:** YouTube, TikTok (`@user`, video, foto karusel, DP, repostlar, `vm.tiktok.com` / `vt.tiktok.com`) və Instagram (Reel, post, karusel, DP, Highlights, repostlar).
+- **Yalnız açıq hesablar:** Gizli profillər (cookie sahibi izləsə belə) və açıq/gizli statusu müəyyən edilməyən profillər yüklənmir.
+- **MP3 çevirmə:** 128 / 192 / 320 kbps, başlıq/müəllif metadata-sı, lokal video/audio faylları üçün `POST /api/convert` axınlı çevirici (səsi olmayan mediada aydın xəta).
+- **Axınlı ZIP64 ixracı:** `platform_username_tip_YYYY-MM-DD.zip` (`videos/`, `images/`, `audio/`, `manifest.json`), dependency-siz STORE + CRC32 + UTF-8 + `.tmp` atomik yazma.
+- **Təhlükəsizlik:** `Host` / `Origin` / `Content-Type: application/json` CSRF & DNS rebinding qoruması, `HOST` şəbəkəyə açılanda cookie funksiyalarının söndürülməsi, şablon `%` escape, işə məxsus müvəqqəti qovluq, Windows pauza/davam.
+
+### Alət və funksiya sınaq statusu
+| Funksiya | Vəziyyət | Qeyd |
+|---|---|---|
+| Unit testlər (`cd web && npm test`) | **İşləyir** (28/28) | Şəbəkəsiz JSON fixture-lər, CSRF, ZIP64 (`unzip -t`), `ffmpeg` MP3 |
+| `yt-dlp` TikTok profil siyahısı (`--simulate`) | **İşləyir** | `2026.12.12` ilə sınanıb |
+| `gallery-dl` TikTok DP & repostlar (`--simulate`) | **İşləyir** | `1.32.23` ilə sınanıb |
+| Lokal MP4 → MP3 (`ffmpeg 6.1.1`) | **İşləyir** | Səsli və səssiz video ilə sınanıb |
+| ZIP64 ixracı (`unzip -t`) | **İşləyir** | Standart və ZIP64 rejimində sınanıb |
+| YouTube canlı yükləmə (VM IP) | **Sınanmayıb** | Bulud IP-də bot yoxlaması (`--cookies` tələb edir) |
+| Instagram canlı yükləmə / Highlights / Reposts | **Sınanmayıb** | `1.32.23` extractor-ları mövcuddur, canlı sınaq üçün istifadəçi cookie-si tələb olunur |
+
+> **Məsuliyyət qeydi:** Yalnız öz məzmununuzu və ya icazəniz olan məzmunu yükləyin. Repostlar başqa müəlliflərə aiddir — platformaların xidmət şərtlərinə əməl edin. Cookie fayllarını (`cookies.txt`) heç vaxt paylaşmayın və git-ə əlavə etməyin.
