@@ -212,20 +212,19 @@ async function handleApi(req, res, urlObj) {
   const method = req.method || "GET";
 
   if (method === "GET" && pathname === "/api/health") {
-    const [ytdlp, gallerydl, ffmpeg, ffprobe, libwebp, deno] = await Promise.all([
+    const [ytdlp, gallerydl, ffmpeg, ffprobe, libwebp] = await Promise.all([
       checkBinary(resolveYtDlp(), ["--version"]),
       checkBinary(resolveGalleryDl(), ["--version"]),
       checkBinary("ffmpeg", ["-version"]),
       checkBinary("ffprobe", ["-version"]),
       whatsapp.probeLibWebp(),
-      checkBinary("deno", ["--version"]),
     ]);
     sendJson(res, 200, {
       ok: ytdlp.ok,
       platform: process.platform,
       node: process.version,
       cookiesEnabled: COOKIE_FEATURES_ENABLED,
-      tools: { ytdlp, gallerydl, ffmpeg, ffprobe, libwebp, deno },
+      tools: { ytdlp, gallerydl, ffmpeg, ffprobe, libwebp },
       stats: manager.getSnapshot().stats,
     });
     return;

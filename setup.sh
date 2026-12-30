@@ -91,6 +91,15 @@ else
   MISSING=1
 fi
 
+if command -v ffprobe >/dev/null 2>&1; then
+  echo "[OK] $(ffprobe -version | head -n 1)"
+else
+  echo "[YOXDUR] ffprobe tapılmadı (media yoxlaması və WhatsApp çevirmələri üçün lazımdır)."
+  echo "  Ubuntu/Debian: sudo apt install ffmpeg"
+  echo "  macOS:         brew install ffmpeg"
+  MISSING=1
+fi
+
 if command -v gallery-dl >/dev/null 2>&1; then
   GDL_VER="$(gallery-dl --version 2>/dev/null || echo 'ok')"
   echo "[OK] gallery-dl $GDL_VER"

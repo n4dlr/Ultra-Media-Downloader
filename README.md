@@ -116,7 +116,7 @@ npm start     # http://127.0.0.1:3000
 
 | Metod & Ünvan | Təsvir |
 |---|---|
-| `GET /api/health` | `yt-dlp`, `gallery-dl`, `ffmpeg`, `deno` versiyaları və `cookiesEnabled` statusu |
+| `GET /api/health` | `yt-dlp`, `gallery-dl`, `ffmpeg`, `ffprobe`, `libwebp` və `cookiesEnabled` statusu |
 | `GET /api/events` | Canlı SSE axını (`snapshot`, `job`, `stats`, `batch`, `queue_paused`) |
 | `POST /api/info` | URL-i yoxlayır və `{ platform, type, profile, entries }` qaytarır |
 | `POST /api/profile/list` | `{ url, section: "posts"\|"highlights"\|"reposts"\|"avatar", cursor, limit }` |
@@ -140,6 +140,7 @@ npm start     # http://127.0.0.1:3000
 | **`yt-dlp`** | Lazımdır | Avtomatik endirilir | Video/Playlist/Reel/MP3 üçün (`web/bin/yt-dlp` və ya sistem) |
 | **`gallery-dl`** | Lazımdır | Xeyr | DP, Highlights, Repostlar və foto karusellər üçün (`pip3 install -U gallery-dl`) |
 | **`ffmpeg`** | Lazımdır | Lazımdır | `1080p+` birləşdirmə və MP3/WAV çevirmə |
+| **`ffprobe`** | Lazımdır | Xeyr | Media metadatası və çevrilmiş faylların yoxlanması |
 | **Python 3.10+ / Tkinter** | Xeyr | Lazımdır | Yalnız `full_youtube_playlist_installer.py` üçün |
 
 ---
