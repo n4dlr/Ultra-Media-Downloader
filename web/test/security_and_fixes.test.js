@@ -158,6 +158,88 @@ test("POST /api/jobs accepts public accounts and rejects private or unknown stat
   }
 });
 
+test("history API filters, clears records, and retries validated source URLs", async () => {
+  const originalHistory = manager.history;
+  const originalEnqueue = manager.enqueue;
+  const originalTikTokCheck = tiktok.assertPublicItem;
+  const entry = {
+    id: "history-item-1",
+    platform: "youtube",
+    title: "History video",
+    url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    duration: "00:01:00",
+  };
+  const unknownStatusEntry = {
+    ...entry,
+    id: "history-item-private",
+    platform: "tiktok",
+    url: "https://www.tiktok.com/@unknown/video/123",
+  };
+  let clearCalled = false;
+  let enqueuedItems = null;
+  manager.history = {
+    list: (filters) => filters.query === "history" && filters.platform === "youtube" ? [entry] : [],
+    find: (id) => id === entry.id ? entry : id === unknownStatusEntry.id ? unknownStatusEntry : null,
+    clear: () => { clearCalled = true; },
+  };
+  tiktok.assertPublicItem = async () => {
+    throw new Error("TikTok hesabının statusu müəyyən edilə bilmədi. Yükləmə dayandırıldı.");
+  };
+  manager.enqueue = (items) => {
+    enqueuedItems = items;
+    return [{ id: "retry-job" }];
+  };
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = server.address().port;
+    const request = (pathname, method = "GET", data = null) => new Promise((resolve, reject) => {
+      const body = data === null ? "" : JSON.stringify(data);
+      const req = http.request({
+        host: "127.0.0.1",
+        port,
+        path: pathname,
+        method,
+        headers: {
+          Host: `127.0.0.1:${port}`,
+          ...(data === null ? {} : {
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(body),
+          }),
+        },
+      }, (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString("utf8")) }));
+      });
+      req.on("error", reject);
+      req.end(body);
+    });
+
+    const listed = await request("/api/history?q=history&platform=youtube");
+    assert.equal(listed.status, 200);
+    assert.equal(listed.body.entries[0].id, entry.id);
+
+    const retried = await request(`/api/history/${entry.id}/retry`, "POST", {});
+    assert.equal(retried.status, 201);
+    assert.equal(enqueuedItems[0].url, entry.url);
+
+    const deniedRetry = await request(`/api/history/${unknownStatusEntry.id}/retry`, "POST", {});
+    assert.equal(deniedRetry.status, 400);
+    assert.match(deniedRetry.body.error, /statusu müəyyən edilə bilmədi/i);
+    assert.equal(enqueuedItems.length, 1);
+
+    const cleared = await request("/api/history/clear", "POST", {});
+    assert.equal(cleared.status, 200);
+    assert.equal(clearCalled, true);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    manager.history = originalHistory;
+    manager.enqueue = originalEnqueue;
+    tiktok.assertPublicItem = originalTikTokCheck;
+  }
+});
+
 test("POST /api/subtitles returns manual and automatic language groups", async () => {
   const originalGetSubtitles = youtube.getSubtitles;
   youtube.getSubtitles = async () => ({

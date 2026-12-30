@@ -105,8 +105,9 @@ npm start     # http://127.0.0.1:3000
 - Mövcud subtitrlər və avtomatik yaradılan subtitrlər ayrıca qruplaşdırılır; ayrıca SRT kimi yazıla və ya MP4-ə əlavə edilə bilər. Subtitr yoxdursa video yüklənməyə davam edir.
 
 ### İnterfeys (Azərbaycan dilində)
-- **Video / Profil / Çevirici (MP3) / WhatsApp** tabları, link sahəsində avtomatik platforma + tip nişanı.
+- **Video / Profil / Çevirici (MP3) / WhatsApp / Tarixçə** tabları, link sahəsində avtomatik platforma + tip nişanı.
 - **Profil kartı:** Avatar, ad, açıq/gizli status nişanı, limit seçimi (`50 / 200 / hamısı`) və səhifələmə (`Daha çox yüklə`).
+- Yükləmə tarixçəsi OS-in istifadəçi data qovluğunda JSON Lines kimi saxlanır; axtarış, platforma filtri, qovluq açma, təkrar yükləmə və tarixçəni fayllara toxunmadan təmizləmə mövcuddur. Cookie faylının yolu və cookie/token məlumatı tarixçəyə yazılmır.
 - Tünd/Açıq tema, `320px+` responsiv dizayn, klaviatura ilə istifadə, yüklənməyən thumbnail-lər üçün placeholder.
 
 ---
@@ -124,6 +125,8 @@ npm start     # http://127.0.0.1:3000
 | `POST /api/convert` | `multipart/form-data` lokal faylı axınla MP3-ə çevirir |
 | `POST /api/cut` | Lokal media faylını seçilmiş vaxt aralığında MP4/MP3-ə kəsir |
 | `POST /api/whatsapp/status`, `/sticker`, `/voice` | Lokal WhatsApp status, sticker və audio faylları hazırlayır |
+| `GET /api/history?q=...&platform=...` | Yükləmə tarixçəsini axtarır və platformaya görə süzür |
+| `POST /api/history/:id/retry`, `/api/history/clear` | Tarixçə elementini təkrar yükləyir və ya tarixçə qeydlərini təmizləyir |
 | `GET /api/batches/:id/file` | Hazır ZIP64 arxivini endirir |
 | `POST /api/batches/:id/retry` | ZIP paketindəki uğursuz elementləri təkrar cəhd edir |
 
@@ -155,7 +158,8 @@ npm start     # http://127.0.0.1:3000
 
 | Funksiya | Vəziyyət | Qeyd |
 |---|---|---|
-| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **44 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
+| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **48 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
+| JSONL yükləmə tarixçəsi | **İşləyir** | Axtarış/platforma filtri, yenidən yükləmə, qovluq açma və qeydləri silib media fayllarını saxlama test olunub |
 | Python desktop testləri | **İşləyir (5/5)** | `python3 -m unittest discover -s tests -v` |
 | `yt-dlp` TikTok profil siyahısı (`--simulate`) | **İşləyir** | `yt-dlp 2026.12.12` ilə sınanıb (`tiktok:effect/sound/tag` upstream broken) |
 | `gallery-dl` TikTok DP & repostlar (`--simulate`) | **İşləyir** | `gallery-dl 1.32.23` ilə sınanıb |
@@ -169,7 +173,7 @@ npm start     # http://127.0.0.1:3000
 | Instagram canlı yükləmə / Highlights / Reposts | **Sınanmayıb** | `gallery-dl 1.32.23` extractor-ları mövcuddur; canlı sınaq üçün istifadəçi cookie-si tələb olunur |
 
 ```bash
-# v5.1.0 Web testləri (44 test; ffmpeg və unzip tələb olunur)
+# v5.1.0 Web testləri (48 test; ffmpeg və unzip tələb olunur)
 cd web && npm test
 
 # v3.0 Desktop testləri (5/5)

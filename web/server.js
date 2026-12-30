@@ -331,6 +331,78 @@ async function handleApi(req, res, urlObj) {
     return;
   }
 
+  if (method === "GET" && pathname === "/api/history") {
+    try {
+      sendJson(res, 200, {
+        entries: manager.history.list({
+          query: urlObj.searchParams.get("q") || "",
+          platform: urlObj.searchParams.get("platform") || "",
+        }),
+      });
+    } catch (err) {
+      sendJson(res, 500, { error: err.message || "Yükləmə tarixçəsi oxunmadı." });
+    }
+    return;
+  }
+
+  if (method === "POST" && pathname === "/api/history/clear") {
+    try {
+      manager.history.clear();
+      sendJson(res, 200, { ok: true, entries: [] });
+    } catch (err) {
+      sendJson(res, 500, { error: err.message || "Yükləmə tarixçəsi təmizlənmədi." });
+    }
+    return;
+  }
+
+  const historyRetryMatch = pathname.match(/^\/api\/history\/([^/]+)\/retry$/);
+  if (historyRetryMatch && method === "POST") {
+    let entry;
+    try {
+      entry = manager.history.find(decodeURIComponent(historyRetryMatch[1]));
+    } catch (err) {
+      sendJson(res, 500, { error: err.message || "Tarixçə oxunmadı." });
+      return;
+    }
+    if (!entry) {
+      sendJson(res, 404, { error: "Tarixçə elementi tapılmadı." });
+      return;
+    }
+    const check = providers.validateAnyUrl(entry.url);
+    if (!check.ok) {
+      sendJson(res, 400, { error: "Tarixçədə saxlanmış media linki artıq düzgün deyil." });
+      return;
+    }
+    try {
+      const item = {
+        id: entry.id,
+        title: entry.title,
+        url: check.url,
+        duration: entry.duration,
+        platform: check.platform,
+        mediaType: check.type === "video" ? "video" : check.type,
+      };
+      if (check.provider.id === "tiktok" || check.provider.id === "instagram") {
+        await check.provider.assertPublicItem(item, { cookiesEnabled: false });
+      }
+      const created = manager.enqueue([item], {
+        format: "mp4",
+        outputDir: manager.downloadRoot,
+        useArchive: false,
+        numberPrefix: false,
+        concurrency: 2,
+      });
+      if (created && created.error) {
+        sendJson(res, 400, { error: created.error });
+        return;
+      }
+      sendJson(res, 201, { created, snapshot: manager.getSnapshot() });
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || "Yenidən yükləmə növbəyə əlavə edilmədi." });
+    }
+    return;
+  }
+
   if (method === "POST" && pathname === "/api/info") {
     const body = await readJsonBody(req);
     const check = providers.validateAnyUrl(body.url);

@@ -69,6 +69,7 @@
         <button type="button" class="mode-tab" data-tab="profile" role="tab" aria-selected="false">Profil</button>
         <button type="button" class="mode-tab" data-tab="converter" role="tab" aria-selected="false">Çevirici (MP3)</button>
         <button type="button" class="mode-tab" data-tab="whatsapp" role="tab" aria-selected="false">WhatsApp</button>
+        <button type="button" class="mode-tab" data-tab="history" role="tab" aria-selected="false">Tarixçə</button>
       </div>
 
       <div id="tab-panel-main">
@@ -411,6 +412,29 @@
           </div>
           <div id="wa-voice-result" class="conv-result" hidden></div>
         </form>
+      </div>
+      <div id="tab-panel-history" hidden>
+        <div class="history-head">
+          <h2>Yükləmə tarixçəsi</h2>
+          <button type="button" class="btn btn-ghost" id="btn-history-clear">Tarixçəni təmizlə</button>
+        </div>
+        <div class="options-grid">
+          <label class="field">
+            <span>Axtar</span>
+            <input type="search" class="input" id="history-search" placeholder="Başlıq və ya fayl adı">
+          </label>
+          <label class="field">
+            <span>Platforma</span>
+            <select class="input" id="history-platform">
+              <option value="">Hamısı</option>
+              <option value="youtube">YouTube</option>
+              <option value="tiktok">TikTok</option>
+              <option value="instagram">Instagram</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-secondary" id="btn-history-refresh">Yenilə</button>
+        </div>
+        <div id="history-list" class="queue-list" aria-live="polite"></div>
       </div>
     </section>
 

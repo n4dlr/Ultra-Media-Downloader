@@ -28,6 +28,12 @@
     tabPanelMain: document.getElementById("tab-panel-main"),
     tabPanelConverter: document.getElementById("tab-panel-converter"),
     tabPanelWhatsapp: document.getElementById("tab-panel-whatsapp"),
+    tabPanelHistory: document.getElementById("tab-panel-history"),
+    historySearch: document.getElementById("history-search"),
+    historyPlatform: document.getElementById("history-platform"),
+    historyList: document.getElementById("history-list"),
+    btnHistoryRefresh: document.getElementById("btn-history-refresh"),
+    btnHistoryClear: document.getElementById("btn-history-clear"),
     form: document.getElementById("fetch-form"),
     urlInput: document.getElementById("url-input"),
     platformBadge: document.getElementById("platform-badge"),
@@ -141,6 +147,7 @@
   let activeFilter = "all";
   let configPresets = {};
   let cookiesEnabled = true;
+  let historySearchTimer = null;
 
   function loadPrefs() {
     try {
@@ -208,10 +215,91 @@
       btn.classList.toggle("is-active", isAct);
       btn.setAttribute("aria-selected", String(isAct));
     }
-    els.tabPanelMain.hidden = tab === "converter" || tab === "whatsapp";
+    els.tabPanelMain.hidden = tab === "converter" || tab === "whatsapp" || tab === "history";
     els.tabPanelConverter.hidden = tab !== "converter";
     if (els.tabPanelWhatsapp) els.tabPanelWhatsapp.hidden = tab !== "whatsapp";
+    if (els.tabPanelHistory) els.tabPanelHistory.hidden = tab !== "history";
     els.profileControls.hidden = tab !== "profile";
+    if (tab === "history") loadHistory();
+  }
+
+  async function loadHistory() {
+    if (!els.historyList) return;
+    els.historyList.textContent = "Yüklənir…";
+    const params = new URLSearchParams();
+    if (els.historySearch.value.trim()) params.set("q", els.historySearch.value.trim());
+    if (els.historyPlatform.value) params.set("platform", els.historyPlatform.value);
+    try {
+      const data = await api(`/api/history?${params.toString()}`);
+      renderHistory(data.entries || []);
+    } catch (err) {
+      els.historyList.textContent = "";
+      const message = document.createElement("p");
+      message.className = "empty-state";
+      message.textContent = err.message;
+      els.historyList.appendChild(message);
+    }
+  }
+
+  function renderHistory(entries) {
+    els.historyList.textContent = "";
+    if (!entries.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "Tarixçə boşdur.";
+      els.historyList.appendChild(empty);
+      return;
+    }
+    for (const entry of entries) {
+      const card = document.createElement("div");
+      card.className = "job-card";
+      const head = document.createElement("div");
+      head.className = "job-head";
+      const title = document.createElement("div");
+      title.className = "job-title";
+      title.textContent = `[${String(entry.platform || "media").toUpperCase()}] ${entry.title || entry.fileName}`;
+      const badge = document.createElement("span");
+      badge.className = "job-status";
+      badge.textContent = entry.fileSize ? formatBytes(entry.fileSize) : "Hazır";
+      head.append(title, badge);
+      card.appendChild(head);
+
+      const meta = document.createElement("div");
+      meta.className = "job-meta";
+      meta.textContent = `${entry.fileName || ""} · ${entry.completedAt ? new Date(entry.completedAt).toLocaleString("az-AZ") : ""}`.replace(/^ · | · $/g, "");
+      card.appendChild(meta);
+
+      const actions = document.createElement("div");
+      actions.className = "job-actions";
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "btn btn-secondary btn-sm";
+      open.textContent = "Qovluğu aç";
+      open.addEventListener("click", () => api("/api/open-folder", {
+        method: "POST",
+        body: JSON.stringify({ dir: entry.outputDir }),
+      }).catch((err) => toast(err.message, "err")));
+      actions.appendChild(open);
+
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn btn-primary btn-sm";
+      retry.textContent = "Yenidən yüklə";
+      retry.addEventListener("click", async () => {
+        retry.disabled = true;
+        try {
+          await api(`/api/history/${encodeURIComponent(entry.id)}/retry`, { method: "POST", body: "{}" });
+          toast("Yenidən yükləmə növbəyə əlavə edildi.", "ok");
+        } catch (err) {
+          toast(err.message, "err");
+        } finally {
+          retry.disabled = false;
+        }
+      });
+      actions.appendChild(retry);
+      card.appendChild(actions);
+      els.historyList.appendChild(card);
+    }
   }
 
   function syncFormatUi(fmt) {
@@ -742,6 +830,7 @@
         job.eta ? `ETA ${job.eta}` : "",
         job.fileSize ? formatBytes(job.fileSize) : "",
         job.error,
+        job.historyWarning,
       ].filter(Boolean);
       meta.textContent = metaParts.join(" · ");
       card.appendChild(meta);
@@ -826,6 +915,10 @@
     es.addEventListener("queue_paused", (ev) => {
       const d = JSON.parse(ev.data);
       toast(d.reason || "Növbə dayandırıldı.", "err");
+    });
+    es.addEventListener("history_error", (ev) => {
+      const d = JSON.parse(ev.data);
+      toast(d.message || "Yükləmə tarixçəsinə yazılmadı.", "err");
     });
   }
 
@@ -1117,6 +1210,26 @@
 
   for (const tab of els.modeTabs) {
     tab.addEventListener("click", () => switchTab(tab.dataset.tab));
+  }
+  if (els.btnHistoryRefresh) els.btnHistoryRefresh.addEventListener("click", loadHistory);
+  if (els.historySearch) {
+    els.historySearch.addEventListener("input", () => {
+      clearTimeout(historySearchTimer);
+      historySearchTimer = setTimeout(loadHistory, 250);
+    });
+  }
+  if (els.historyPlatform) els.historyPlatform.addEventListener("change", loadHistory);
+  if (els.btnHistoryClear) {
+    els.btnHistoryClear.addEventListener("click", async () => {
+      if (!window.confirm("Tarixçə silinsin? Media faylları silinməyəcək.")) return;
+      try {
+        await api("/api/history/clear", { method: "POST", body: "{}" });
+        await loadHistory();
+        toast("Tarixçə təmizləndi. Media faylları saxlanıldı.", "ok");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
   }
 
   for (const btn of els.sectionBtns) {

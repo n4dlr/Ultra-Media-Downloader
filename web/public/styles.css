@@ -518,6 +518,8 @@ p { margin: 0; }
   padding: 8px 10px; border-radius: 8px; overflow-wrap: anywhere;
 }
 .job-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.history-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.history-head h2 { margin: 0; font-size: 1.05rem; }
 
 .badge {
   display: inline-flex; align-items: center; gap: 5px;

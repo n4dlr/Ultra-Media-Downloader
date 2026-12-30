@@ -9,6 +9,7 @@ const core = require("./core");
 const providers = require("./providers");
 const { resolveYtDlp, checkDiskSpace, classifyError } = require("./providers/common");
 const zip = require("./zip");
+const { DownloadHistory } = require("./history");
 
 const DEFAULT_DOWNLOAD_ROOT = core.getDefaultDownloadRoot();
 const FILE_TTL_MS = 30 * 60 * 1000; // 30 minutes (for cleanup of stale queue entries)
@@ -31,6 +32,7 @@ class JobManager {
   constructor(downloadRoot = DEFAULT_DOWNLOAD_ROOT, opts = {}) {
     this.platform = opts.platform || process.platform;
     this.cookiesEnabled = opts.cookiesEnabled !== false;
+    this.history = opts.history || new DownloadHistory();
     this.queuePausedReason = "";
     this.downloadRoot = downloadRoot;
     try {
@@ -112,6 +114,7 @@ class JobManager {
       dir: job.dir,
       createdAt: job.createdAt,
       finishedAt: job.finishedAt,
+      historyWarning: job.historyWarning || "",
     };
   }
 
@@ -475,6 +478,14 @@ class JobManager {
         }
       }
       job.finishedAt = Date.now();
+      if (job.status === "completed") {
+        try {
+          job.historyEntryId = this.history.record(job).id;
+        } catch (err) {
+          job.historyWarning = `Tarixçəyə yazılmadı: ${err.message}`;
+          this.broadcast("history_error", { message: job.historyWarning });
+        }
+      }
       this.emitJob(job);
       if (job.batchId) {
         this.checkBatchCompletion(job.batchId);
