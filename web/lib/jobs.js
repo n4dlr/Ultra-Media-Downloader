@@ -238,6 +238,11 @@ class JobManager {
         format: opts.format,
         quality: opts.quality,
         audioBitrate: options.audioBitrate || "192",
+        cutStart: typeof options.cutStart === "string" ? options.cutStart : "",
+        cutEnd: typeof options.cutEnd === "string" ? options.cutEnd : "",
+        subtitlesEnabled: options.subtitlesEnabled === true,
+        subtitleLanguage: typeof options.subtitleLanguage === "string" ? options.subtitleLanguage : "all",
+        subtitleMode: options.subtitleMode === "embed" ? "embed" : "srt",
         cookiesFile: this.cookiesEnabled ? (options.cookiesFile || "") : "",
         cookiesFromBrowser: this.cookiesEnabled ? (options.cookiesFromBrowser || "") : "",
         archiveFile,
@@ -340,17 +345,32 @@ class JobManager {
       return;
     }
 
-    const cmdSpec = provider.buildDownload(job, {
-      format: job.format,
-      quality: job.quality,
-      audioBitrate: job.audioBitrate,
-      outputDir: job.workDir,
-      prefix: job.prefix || "",
-      cookiesEnabled: this.cookiesEnabled,
-      cookiesFile: job.cookiesFile,
-      cookiesFromBrowser: job.cookiesFromBrowser,
-      archiveFile: job.archiveFile,
-    });
+    let cmdSpec;
+    try {
+      cmdSpec = provider.buildDownload(job, {
+        format: job.format,
+        quality: job.quality,
+        audioBitrate: job.audioBitrate,
+        outputDir: job.workDir,
+        prefix: job.prefix || "",
+        cookiesEnabled: this.cookiesEnabled,
+        cookiesFile: job.cookiesFile,
+        cookiesFromBrowser: job.cookiesFromBrowser,
+        archiveFile: job.archiveFile,
+        cutStart: job.cutStart,
+        cutEnd: job.cutEnd,
+        subtitlesEnabled: job.subtitlesEnabled,
+        subtitleLanguage: job.subtitleLanguage,
+        subtitleMode: job.subtitleMode,
+      });
+    } catch (err) {
+      job.status = "error";
+      job.error = err.message || "Yükləmə parametrləri düzgün deyil.";
+      job.finishedAt = Date.now();
+      this.emitJob(job);
+      this.pump();
+      return;
+    }
 
     let child;
     try {

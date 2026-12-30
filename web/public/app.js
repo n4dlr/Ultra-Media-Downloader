@@ -80,6 +80,21 @@
     waVoiceFile: document.getElementById("wa-voice-file"),
     btnWaVoice: document.getElementById("btn-wa-voice"),
     waVoiceResult: document.getElementById("wa-voice-result"),
+    cutStart: document.getElementById("cut-start"),
+    cutEnd: document.getElementById("cut-end"),
+    chkSubtitles: document.getElementById("chk-subtitles"),
+    subtitleLanguage: document.getElementById("subtitle-language"),
+    subtitleMode: document.getElementById("subtitle-mode"),
+    btnSubtitles: document.getElementById("btn-subtitles"),
+    localCutForm: document.getElementById("local-cut-form"),
+    localCutFile: document.getElementById("local-cut-file"),
+    localCutFormat: document.getElementById("local-cut-format"),
+    localCutStart: document.getElementById("local-cut-start"),
+    localCutEnd: document.getElementById("local-cut-end"),
+    btnLocalCut: document.getElementById("btn-local-cut"),
+    localCutResult: document.getElementById("local-cut-result"),
+    waStatusStart: document.getElementById("wa-status-start"),
+    waStatusEnd: document.getElementById("wa-status-end"),
     statTotal: document.getElementById("stat-total"),
     statActive: document.getElementById("stat-active"),
     statCompleted: document.getElementById("stat-completed"),
@@ -289,6 +304,11 @@
       cookiesBrowser: cookiesEnabled && els.cookieBrowser ? els.cookieBrowser.value : "",
       cookiesFromBrowser: cookiesEnabled && els.cookieBrowser ? els.cookieBrowser.value : "",
       cookiesFile: cookiesEnabled && els.cookieFile ? els.cookieFile.value.trim() : "",
+      cutStart: els.cutStart ? els.cutStart.value.trim() : "",
+      cutEnd: els.cutEnd ? els.cutEnd.value.trim() : "",
+      subtitlesEnabled: Boolean(els.chkSubtitles && els.chkSubtitles.checked),
+      subtitleLanguage: els.subtitleLanguage ? els.subtitleLanguage.value : "all",
+      subtitleMode: els.subtitleMode ? els.subtitleMode.value : "srt",
       ...extra,
     };
   }
@@ -849,6 +869,94 @@
     }
   }
 
+  async function loadSubtitleLanguages() {
+    const url = els.urlInput.value.trim();
+    const det = detectClientPlatform(url);
+    if (!det.ok) {
+      toast(det.error, "err");
+      return;
+    }
+    els.btnSubtitles.disabled = true;
+    try {
+      const opts = getOptions();
+      const data = await api("/api/subtitles", {
+        method: "POST",
+        body: JSON.stringify({
+          url,
+          cookiesFile: opts.cookiesFile,
+          cookiesFromBrowser: opts.cookiesFromBrowser,
+        }),
+      });
+      els.subtitleLanguage.textContent = "";
+      const addGroup = (label, entries) => {
+        if (!entries.length) return;
+        const group = document.createElement("optgroup");
+        group.label = label;
+        for (const language of entries) {
+          const option = document.createElement("option");
+          option.value = language.code;
+          option.textContent = `${language.code} — ${language.name}`;
+          group.appendChild(option);
+        }
+        els.subtitleLanguage.appendChild(group);
+      };
+      addGroup("Əl ilə əlavə olunmuş", data.subtitles || []);
+      addGroup("Avtomatik yaradılmış", data.automaticSubtitles || []);
+      if (!els.subtitleLanguage.options.length) {
+        const option = document.createElement("option");
+        option.value = "all";
+        option.textContent = "Subtitr tapılmadı — video yenə endirilə bilər";
+        els.subtitleLanguage.appendChild(option);
+        toast("Bu media üçün subtitr tapılmadı; video yüklənə bilər.", "info");
+      } else {
+        const option = document.createElement("option");
+        option.value = "all";
+        option.textContent = "Bütün dillər";
+        els.subtitleLanguage.insertBefore(option, els.subtitleLanguage.firstChild);
+        toast("Subtitr dilləri yükləndi.", "ok");
+      }
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      els.btnSubtitles.disabled = false;
+    }
+  }
+
+  async function handleLocalCut(e) {
+    e.preventDefault();
+    const file = els.localCutFile.files && els.localCutFile.files[0];
+    if (!file) {
+      toast("Kəsiləcək lokal media faylını seçin.", "err");
+      return;
+    }
+    els.btnLocalCut.disabled = true;
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("format", els.localCutFormat.value);
+      fd.append("cutStart", els.localCutStart.value.trim());
+      fd.append("cutEnd", els.localCutEnd.value.trim());
+      const res = await fetch("/api/cut", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Lokal media kəsilmədi.");
+      els.localCutResult.textContent = "";
+      const info = document.createElement("span");
+      info.textContent = `${data.fileName} — ${formatBytes(data.fileSize)}`;
+      const link = document.createElement("a");
+      link.className = "btn btn-primary btn-sm";
+      link.href = data.downloadUrl;
+      link.textContent = "Kəsilmiş faylı endir";
+      els.localCutResult.appendChild(info);
+      els.localCutResult.appendChild(link);
+      els.localCutResult.hidden = false;
+      toast("Lokal fayl kəsildi.", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      els.btnLocalCut.disabled = false;
+    }
+  }
+
   async function handleWhatsAppStatus(e) {
     e.preventDefault();
     const file = els.waStatusFile.files && els.waStatusFile.files[0];
@@ -873,6 +981,8 @@
       fd.append("file", file);
       fd.append("fitMode", els.waStatusFit.value);
       fd.append("maxSeconds", String(seconds));
+      fd.append("cutStart", els.waStatusStart.value.trim());
+      fd.append("cutEnd", els.waStatusEnd.value.trim());
       const res = await fetch("/api/whatsapp/status", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "WhatsApp status hazırlanmadı.");
@@ -1100,6 +1210,12 @@
 
   if (els.convertForm) {
     els.convertForm.addEventListener("submit", handleConvert);
+  }
+  if (els.localCutForm) {
+    els.localCutForm.addEventListener("submit", handleLocalCut);
+  }
+  if (els.btnSubtitles) {
+    els.btnSubtitles.addEventListener("click", loadSubtitleLanguages);
   }
   if (els.waStatusForm) {
     els.waStatusForm.addEventListener("submit", handleWhatsAppStatus);

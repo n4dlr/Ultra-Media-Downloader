@@ -1,7 +1,7 @@
 "use strict";
 
 const core = require("../core");
-const { resolveYtDlp, spawnCollect, buildCookieArgs } = require("./common");
+const { resolveYtDlp, spawnCollect, buildCookieArgs, listSubtitles } = require("./common");
 
 const ALLOWED_HOSTS = core.ALLOWED_HOSTS;
 
@@ -108,7 +108,15 @@ function buildDownload(item, options = {}) {
     args.splice(sepIdx, 0, ...extra);
   }
 
+  core.appendTimeSection(args, options);
+  core.appendSubtitleOptions(args, options);
   return { tool: "yt-dlp", bin: resolveYtDlp(), args };
+}
+
+async function getSubtitles(rawUrl, options = {}) {
+  const check = validate(rawUrl);
+  if (!check.ok) throw new Error(check.error);
+  return listSubtitles(check.url, options);
 }
 
 function parseProgress(line) {
@@ -122,6 +130,7 @@ module.exports = {
   match,
   validate,
   detectType,
+  getSubtitles,
   list,
   buildDownload,
   parseProgress,

@@ -12,7 +12,7 @@ const ALLOWED_BITRATES = new Set(["128", "192", "320"]);
 
 function buildFfmpegMp3Args({ inputPath, outputPath, bitrate = "192", title = "", artist = "" }) {
   const br = ALLOWED_BITRATES.has(String(bitrate)) ? String(bitrate) : "192";
-  const args = ["-y", "-i", inputPath, "-vn", "-acodec", "libmp3lame", "-b:a", `${br}k`];
+  const args = ["-y", "-protocol_whitelist", "file", "-i", inputPath, "-vn", "-acodec", "libmp3lame", "-b:a", `${br}k`];
   if (title && String(title).trim()) {
     args.push("-metadata", `title=${String(title).trim().slice(0, 120)}`);
   }

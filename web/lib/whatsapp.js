@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const core = require("./core");
 const { spawnCollect } = require("./providers/common");
 
 const CONFIG_PATH = path.join(__dirname, "..", "config", "whatsapp.json");
@@ -110,7 +111,6 @@ async function renderStatusPart({ inputPath, outputPath, start, duration, fitMod
     "-g", "90",
     "-keyint_min", "45",
     "-sc_threshold", "0",
-    "-force_key_frames", "expr:gte(t,0)",
     "-an",
     "-sn", "-dn",
     "-movflags", "+faststart",
@@ -153,7 +153,6 @@ async function renderStatusPart({ inputPath, outputPath, start, duration, fitMod
       "-g", "90",
       "-keyint_min", "45",
       "-sc_threshold", "0",
-      "-force_key_frames", "expr:gte(t,0)",
       "-movflags", "+faststart",
       "-f", "mp4",
       "-nostats",
@@ -179,16 +178,28 @@ async function convertStatus(inputPath, outputDir, fields = {}) {
   if (!ALLOWED_FIT_MODES.has(fitMode)) throw new Error("Status kəsmə rejimi blur, black və ya crop olmalıdır.");
 
   const probe = await ffprobeMedia(inputPath);
+  let sourceStart = 0;
+  let sourceEnd = probe.duration;
+  if (fields.cutStart || fields.cutEnd) {
+    const range = core.validateTimeRange(fields.cutStart, fields.cutEnd);
+    if (!range.ok) throw new Error(range.error);
+    if (range.endSeconds > probe.duration) {
+      throw new Error("Kəsmə sonu videonun müddətindən uzun ola bilməz.");
+    }
+    sourceStart = range.startSeconds;
+    sourceEnd = range.endSeconds;
+  }
+  const selectedDuration = sourceEnd - sourceStart;
   const maxSourceSeconds = safeConfigValue(fields.maxSourceSeconds, status.maxSourceSeconds || 1800, 5, 1800);
-  if (probe.duration > maxSourceSeconds) {
+  if (selectedDuration > maxSourceSeconds) {
     throw new Error(`WhatsApp status üçün mənbə ən çox ${maxSourceSeconds / 60} dəqiqə ola bilər. Videonu əvvəlcə qısaldın.`);
   }
   fs.mkdirSync(outputDir, { recursive: true });
   const parts = [];
-  const partCount = Math.ceil(probe.duration / maxSeconds);
+  const partCount = Math.ceil(selectedDuration / maxSeconds);
   for (let i = 0; i < partCount; i++) {
-    const start = i * maxSeconds;
-    const duration = Math.min(maxSeconds, probe.duration - start);
+    const start = sourceStart + i * maxSeconds;
+    const duration = Math.min(maxSeconds, sourceEnd - start);
     const name = `part_${String(i + 1).padStart(2, "0")}.mp4`;
     const outputPath = path.join(outputDir, name);
     const passLog = path.join(outputDir, `.pass_${crypto.randomBytes(4).toString("hex")}`);
@@ -221,8 +232,46 @@ async function convertStatus(inputPath, outputDir, fields = {}) {
     ok: true,
     parts,
     fitMode,
-    sourceDuration: probe.duration,
+    sourceDuration: selectedDuration,
   };
+}
+
+async function cutLocalMedia(inputPath, outputPath, fields = {}) {
+  const range = core.validateTimeRange(fields.cutStart, fields.cutEnd);
+  if (!range.ok) throw new Error(range.error);
+  const probe = await ffprobeMedia(inputPath);
+  if (range.endSeconds > probe.duration) throw new Error("Kəsmə sonu faylın müddətindən uzun ola bilməz.");
+  const format = fields.format === "mp3" ? "mp3" : "mp4";
+  if (format === "mp3" && !probe.audio) throw new Error("Bu faylda səs axını yoxdur; MP3 kəsmək mümkün deyil.");
+  if (format === "mp4" && !probe.video) throw new Error("MP4 kəsmək üçün video axını olan fayl seçin.");
+  const args = [
+    "-y", "-hide_banner",
+    "-protocol_whitelist", "file",
+    "-i", inputPath,
+    "-ss", range.startSeconds.toFixed(3),
+    "-t", (range.endSeconds - range.startSeconds).toFixed(3),
+  ];
+  if (format === "mp3") {
+    args.push("-vn", "-c:a", "libmp3lame", "-b:a", "192k");
+  } else {
+    args.push(
+      "-map", "0:v:0",
+      "-map", "0:a:0?",
+      "-c:v", "libx264",
+      "-preset", "medium",
+      "-crf", "20",
+      "-pix_fmt", "yuv420p",
+      "-c:a", "aac",
+      "-movflags", "+faststart"
+    );
+  }
+  args.push(outputPath);
+  const res = await spawnCollect("ffmpeg", args, { idleTimeoutMs: 120000, maxTimeoutMs: 600000 });
+  if (res.code !== 0) {
+    throw new Error(res.stderr.split(/\r?\n/).filter(Boolean).pop()?.slice(0, 220) || "Lokal fayl kəsilmədi.");
+  }
+  if (!fs.existsSync(outputPath)) throw new Error("Kəsilmiş fayl yaradılmadı.");
+  return { outputPath, fileName: path.basename(outputPath), fileSize: fs.statSync(outputPath).size };
 }
 
 async function convertSticker(inputPath, outputPath, fields = {}) {
@@ -317,4 +366,5 @@ module.exports = {
   convertStatus,
   convertSticker,
   convertVoice,
+  cutLocalMedia,
 };

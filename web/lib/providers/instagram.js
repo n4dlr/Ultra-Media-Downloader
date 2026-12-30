@@ -408,9 +408,14 @@ function buildDownload(item, options = {}) {
     if (options.archiveFile) args.push("--download-archive", options.archiveFile);
 
     args.push("--", item.url);
+    core.appendTimeSection(args, options);
+    core.appendSubtitleOptions(args, options);
     return { tool: "yt-dlp", bin: resolveYtDlp(), args };
   }
 
+  if (options.cutStart || options.cutEnd) {
+    throw new Error("Vaxt aralığı kəsmə yalnız video/audio media üçün mümkündür.");
+  }
   // gallery-dl for images, carousels, highlights, avatar, reposts
   const args = [
     "-d",
@@ -438,6 +443,13 @@ function parseProgress(line) {
   return null;
 }
 
+async function getSubtitles(rawUrl, options = {}) {
+  const check = validate(rawUrl);
+  if (!check.ok) throw new Error(check.error);
+  await assertPublicItem(check.url, options);
+  return common.listSubtitles(check.url, options);
+}
+
 module.exports = {
   id: "instagram",
   label: "Instagram",
@@ -455,6 +467,7 @@ module.exports = {
     await list(url, options);
   },
   list,
+  getSubtitles,
   buildDownload,
   parseProgress,
 };

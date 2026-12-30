@@ -7,7 +7,7 @@
 ![Version](https://img.shields.io/badge/version-v5.1.0_Web_%2B_v3.0_Desktop-ef4444?style=for-the-badge)
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=node.js&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/npm_dependencies-0-38bdf8?style=for-the-badge)
-![Tests](https://img.shields.io/badge/tests-37_Node_%2B_5_Python-informational?style=for-the-badge)
+![Tests](https://img.shields.io/badge/tests-44_Node_%2B_5_Python-informational?style=for-the-badge)
 ![Python](https://img.shields.io/badge/Python-3.10%2B_Tkinter-3776ab?style=for-the-badge&logo=python&logoColor=white)
 
 </div>
@@ -99,7 +99,12 @@ npm start     # http://127.0.0.1:3000
 - Səsli video və ya audio fayllardan mono OGG/Opus səsli mesaj yaradır.
 - Sticker paketinə əlavə etmək yalnız telefonda ayrıca edilir.
 
-### 6. İnterfeys (Azərbaycan dilində)
+### Vaxt aralığı və subtitrlər
+- Başlanğıc/son vaxtı ciddi `HH:MM:SS` formatında yoxlanır. URL yükləmələrində yt-dlp `--download-sections` və `--force-keyframes-at-cuts` istifadə edir.
+- Lokal fayllar MP4 və ya MP3 kimi kəsilə bilər; WhatsApp status girişi də əvvəlcədən seçilmiş aralığa kəsilə bilər.
+- Mövcud subtitrlər və avtomatik yaradılan subtitrlər ayrıca qruplaşdırılır; ayrıca SRT kimi yazıla və ya MP4-ə əlavə edilə bilər. Subtitr yoxdursa video yüklənməyə davam edir.
+
+### İnterfeys (Azərbaycan dilində)
 - **Video / Profil / Çevirici (MP3) / WhatsApp** tabları, link sahəsində avtomatik platforma + tip nişanı.
 - **Profil kartı:** Avatar, ad, açıq/gizli status nişanı, limit seçimi (`50 / 200 / hamısı`) və səhifələmə (`Daha çox yüklə`).
 - Tünd/Açıq tema, `320px+` responsiv dizayn, klaviatura ilə istifadə, yüklənməyən thumbnail-lər üçün placeholder.
@@ -114,8 +119,11 @@ npm start     # http://127.0.0.1:3000
 | `GET /api/events` | Canlı SSE axını (`snapshot`, `job`, `stats`, `batch`, `queue_paused`) |
 | `POST /api/info` | URL-i yoxlayır və `{ platform, type, profile, entries }` qaytarır |
 | `POST /api/profile/list` | `{ url, section: "posts"\|"highlights"\|"reposts"\|"avatar", cursor, limit }` |
+| `POST /api/subtitles` | Media üçün manual və avtomatik subtitr dillərini qaytarır |
 | `POST /api/jobs` | İşləri növbəyə əlavə edir (`platform`, `zip` dəstəyi ilə) |
 | `POST /api/convert` | `multipart/form-data` lokal faylı axınla MP3-ə çevirir |
+| `POST /api/cut` | Lokal media faylını seçilmiş vaxt aralığında MP4/MP3-ə kəsir |
+| `POST /api/whatsapp/status`, `/sticker`, `/voice` | Lokal WhatsApp status, sticker və audio faylları hazırlayır |
 | `GET /api/batches/:id/file` | Hazır ZIP64 arxivini endirir |
 | `POST /api/batches/:id/retry` | ZIP paketindəki uğursuz elementləri təkrar cəhd edir |
 
@@ -147,7 +155,7 @@ npm start     # http://127.0.0.1:3000
 
 | Funksiya | Vəziyyət | Qeyd |
 |---|---|---|
-| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **37 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
+| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **44 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
 | Python desktop testləri | **İşləyir (5/5)** | `python3 -m unittest discover -s tests -v` |
 | `yt-dlp` TikTok profil siyahısı (`--simulate`) | **İşləyir** | `yt-dlp 2026.12.12` ilə sınanıb (`tiktok:effect/sound/tag` upstream broken) |
 | `gallery-dl` TikTok DP & repostlar (`--simulate`) | **İşləyir** | `gallery-dl 1.32.23` ilə sınanıb |
@@ -156,11 +164,12 @@ npm start     # http://127.0.0.1:3000
 | Axınlı ZIP64 ixracı (`unzip -t`) | **İşləyir** | Standart və ZIP64 rejimində `unzip -t` keçib |
 | WhatsApp 3 dəqiqəlik status bölmə/sıxma | **İşləyir** | Lavfi test videosu ilə 1080×1920, iki hissə, ≤90 s və <16 MB `ffprobe` yoxlanıb |
 | WhatsApp statik/animasiyalı sticker və OGG/Opus səs | **İşləyir** | Lavfi test şəkil/video və səs media ilə 512×512 və mono Opus testləri keçib |
+| URL/local kəsmə və subtitr flag/parsing | **İşləyir** | Şəbəkəsiz timecode/yt-dlp flag testləri və lavfi lokal MP4/MP3 kəsmə sınağı keçib; canlı subtitr dilləri ayrıca yoxlanmayıb |
 | YouTube canlı yükləmə (VM IP-dən) | **Sınanmayıb** | Bulud IP-də bot yoxlaması (`--cookies` tələb edir) |
 | Instagram canlı yükləmə / Highlights / Reposts | **Sınanmayıb** | `gallery-dl 1.32.23` extractor-ları mövcuddur; canlı sınaq üçün istifadəçi cookie-si tələb olunur |
 
 ```bash
-# v5.1.0 Web testləri (37 test; ffmpeg və unzip tələb olunur)
+# v5.1.0 Web testləri (44 test; ffmpeg və unzip tələb olunur)
 cd web && npm test
 
 # v3.0 Desktop testləri (5/5)

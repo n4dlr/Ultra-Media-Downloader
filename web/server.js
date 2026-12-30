@@ -68,6 +68,7 @@ function validateRequestSecurity(req, { bindHost = HOST, port = PORT, pathname =
       .trim();
     const allowMultipart = (
       pathname === "/api/convert" ||
+      pathname === "/api/cut" ||
       pathname === "/api/whatsapp/status" ||
       pathname === "/api/whatsapp/sticker" ||
       pathname === "/api/whatsapp/voice"
@@ -86,7 +87,8 @@ function validateRequestSecurity(req, { bindHost = HOST, port = PORT, pathname =
 
 const manager = new JobManager(undefined, { cookiesEnabled: COOKIE_FEATURES_ENABLED });
 const whatsappBatches = new Map();
-let activeWhatsAppConversions = 0;
+const cutOutputs = new Map();
+let activeConversions = 0;
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
@@ -346,6 +348,30 @@ async function handleApi(req, res, urlObj) {
     return;
   }
 
+  if (method === "POST" && pathname === "/api/subtitles") {
+    const body = await readJsonBody(req);
+    const check = providers.validateAnyUrl(body.url);
+    if (!check.ok) {
+      sendJson(res, 400, { error: check.error });
+      return;
+    }
+    if (typeof check.provider.getSubtitles !== "function") {
+      sendJson(res, 400, { error: "Bu platform üçün subtitr siyahısı dəstəklənmir." });
+      return;
+    }
+    try {
+      const languages = await check.provider.getSubtitles(check.url, {
+        cookiesEnabled: manager.cookiesEnabled,
+        cookiesFile: body.cookiesFile,
+        cookiesFromBrowser: body.cookiesFromBrowser,
+      });
+      sendJson(res, 200, languages);
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || "Subtitrlər yoxlanılmadı." });
+    }
+    return;
+  }
+
   if (method === "POST" && pathname === "/api/profile/list") {
     const body = await readJsonBody(req);
     const check = providers.validateAnyUrl(body.url);
@@ -384,6 +410,36 @@ async function handleApi(req, res, urlObj) {
     const opts = { ...(body.options || {}) };
     if (body.platform) opts.platform = body.platform;
     if (body.zip !== undefined) opts.zip = Boolean(body.zip);
+    if (opts.cutStart || opts.cutEnd) {
+      const range = core.validateTimeRange(opts.cutStart, opts.cutEnd);
+      if (!range.ok) {
+        sendJson(res, 400, { error: range.error });
+        return;
+      }
+      if (items.some((item) => item && ["image", "photo", "avatar", "highlight"].includes(String(item.mediaType || "")))) {
+        sendJson(res, 400, { error: "Vaxt aralığı kəsmə yalnız video/audio media üçün mümkündür." });
+        return;
+      }
+    }
+    if (opts.subtitlesEnabled) {
+      if (opts.format && opts.format !== "mp4") {
+        sendJson(res, 400, { error: "Subtitrlər yalnız MP4 video ilə istifadə edilə bilər." });
+        return;
+      }
+      if (opts.subtitleMode && !["srt", "embed"].includes(opts.subtitleMode)) {
+        sendJson(res, 400, { error: "Subtitr çıxış növü düzgün deyil." });
+        return;
+      }
+      if (opts.subtitleLanguage && opts.subtitleLanguage !== "all" &&
+          !/^[a-zA-Z0-9._-]{1,32}(,[a-zA-Z0-9._-]{1,32})*$/.test(opts.subtitleLanguage)) {
+        sendJson(res, 400, { error: "Subtitr dili düzgün deyil." });
+        return;
+      }
+      if (items.some((item) => item && ["image", "photo", "avatar", "highlight"].includes(String(item.mediaType || "")))) {
+        sendJson(res, 400, { error: "Subtitrlər yalnız video elementlər üçün mümkündür." });
+        return;
+      }
+    }
     try {
       for (const item of items) {
         const provider = providers.resolveProvider(item && item.url);
@@ -409,14 +465,14 @@ async function handleApi(req, res, urlObj) {
   }
 
   if (method === "POST" && pathname === "/api/whatsapp/sticker") {
-    if (activeWhatsAppConversions >= 2) {
+    if (activeConversions >= 2) {
       sendJson(res, 429, { error: "Eyni anda maksimum 2 WhatsApp çevirməsi mümkündür." });
       return;
     }
     const tmpUploadDir = path.join(os.tmpdir(), "yt_ultra_whatsapp_stickers");
     let uploaded;
     let outputDir = "";
-    activeWhatsAppConversions += 1;
+    activeConversions += 1;
     try {
       uploaded = await converter.parseMultipartUpload(req, { destDir: tmpUploadDir });
       if (!uploaded.filePath) {
@@ -446,7 +502,7 @@ async function handleApi(req, res, urlObj) {
       }
       sendJson(res, 400, { error: err.message || "Sticker hazırlanmadı." });
     } finally {
-      activeWhatsAppConversions = Math.max(0, activeWhatsAppConversions - 1);
+      activeConversions = Math.max(0, activeConversions - 1);
       if (uploaded && uploaded.filePath && fs.existsSync(uploaded.filePath)) {
         try { fs.unlinkSync(uploaded.filePath); } catch { /* ignore */ }
       }
@@ -480,14 +536,14 @@ async function handleApi(req, res, urlObj) {
   }
 
   if (method === "POST" && pathname === "/api/whatsapp/voice") {
-    if (activeWhatsAppConversions >= 2) {
+    if (activeConversions >= 2) {
       sendJson(res, 429, { error: "Eyni anda maksimum 2 WhatsApp çevirməsi mümkündür." });
       return;
     }
     const tmpUploadDir = path.join(os.tmpdir(), "yt_ultra_whatsapp_voice");
     let uploaded;
     let outputDir = "";
-    activeWhatsAppConversions += 1;
+    activeConversions += 1;
     try {
       uploaded = await converter.parseMultipartUpload(req, { destDir: tmpUploadDir });
       if (!uploaded.filePath) {
@@ -515,7 +571,7 @@ async function handleApi(req, res, urlObj) {
       }
       sendJson(res, 400, { error: err.message || "Səsli mesaj hazırlanmadı." });
     } finally {
-      activeWhatsAppConversions = Math.max(0, activeWhatsAppConversions - 1);
+      activeConversions = Math.max(0, activeConversions - 1);
       if (uploaded && uploaded.filePath && fs.existsSync(uploaded.filePath)) {
         try { fs.unlinkSync(uploaded.filePath); } catch { /* ignore */ }
       }
@@ -549,14 +605,14 @@ async function handleApi(req, res, urlObj) {
   }
 
   if (method === "POST" && pathname === "/api/whatsapp/status") {
-    if (activeWhatsAppConversions >= 2) {
+    if (activeConversions >= 2) {
       sendJson(res, 429, { error: "Eyni anda maksimum 2 WhatsApp status çevirməsi mümkündür. Bir az sonra yenidən sınayın." });
       return;
     }
     const tmpUploadDir = path.join(os.tmpdir(), "yt_ultra_whatsapp_uploads");
     let uploaded;
     let outputDir = "";
-    activeWhatsAppConversions += 1;
+    activeConversions += 1;
     try {
       uploaded = await converter.parseMultipartUpload(req, { destDir: tmpUploadDir });
       if (!uploaded.filePath || !fs.existsSync(uploaded.filePath)) {
@@ -585,7 +641,7 @@ async function handleApi(req, res, urlObj) {
       }
       sendJson(res, 400, { error: err.message || "WhatsApp status hazırlanmadı." });
     } finally {
-      activeWhatsAppConversions = Math.max(0, activeWhatsAppConversions - 1);
+      activeConversions = Math.max(0, activeConversions - 1);
       if (uploaded && uploaded.filePath && fs.existsSync(uploaded.filePath)) {
         try { fs.unlinkSync(uploaded.filePath); } catch { /* ignore */ }
       }
@@ -623,9 +679,79 @@ async function handleApi(req, res, urlObj) {
     return;
   }
 
+  if (method === "POST" && pathname === "/api/cut") {
+    if (activeConversions >= 2) {
+      sendJson(res, 429, { error: "Eyni anda maksimum 2 çevirmə mümkündür. Bir az sonra yenidən sınayın." });
+      return;
+    }
+    const tmpUploadDir = path.join(os.tmpdir(), "yt_ultra_cut_uploads");
+    let uploaded;
+    activeConversions += 1;
+    try {
+      uploaded = await converter.parseMultipartUpload(req, { destDir: tmpUploadDir });
+      if (!uploaded.filePath) {
+        sendJson(res, 400, { error: "Kəsiləcək lokal media faylını seçin." });
+        return;
+      }
+      const format = uploaded.fields.format === "mp3" ? "mp3" : "mp4";
+      const safeName = core.sanitizeFilename(uploaded.originalName || "media", "media");
+      const fileName = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}_${safeName}.${format}`;
+      const outputPath = path.join(manager.downloadRoot, fileName);
+      const result = await whatsapp.cutLocalMedia(uploaded.filePath, outputPath, uploaded.fields);
+      cutOutputs.set(result.fileName, result.outputPath);
+      const cleanupTimer = setTimeout(() => {
+        const savedPath = cutOutputs.get(result.fileName);
+        if (savedPath) {
+          try { fs.unlinkSync(savedPath); } catch { /* ignore */ }
+          cutOutputs.delete(result.fileName);
+        }
+      }, 30 * 60 * 1000);
+      if (cleanupTimer.unref) cleanupTimer.unref();
+      sendJson(res, 200, {
+        ok: true,
+        fileName: result.fileName,
+        fileSize: result.fileSize,
+        downloadUrl: `/api/cut/file/${encodeURIComponent(result.fileName)}`,
+      });
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || "Lokal media kəsilmədi." });
+    } finally {
+      activeConversions = Math.max(0, activeConversions - 1);
+      if (uploaded && uploaded.filePath && fs.existsSync(uploaded.filePath)) {
+        try { fs.unlinkSync(uploaded.filePath); } catch { /* ignore */ }
+      }
+    }
+    return;
+  }
+
+  const cutFileMatch = pathname.match(/^\/api\/cut\/file\/([^/]+)$/);
+  if (cutFileMatch && method === "GET") {
+    const rawName = decodeURIComponent(cutFileMatch[1]);
+    const safeName = path.basename(rawName);
+    const filePath = cutOutputs.get(safeName);
+    if (safeName !== rawName || !filePath || !fs.existsSync(filePath)) {
+      sendJson(res, 404, { error: "Kəsilmiş media tapılmadı." });
+      return;
+    }
+    const stat = fs.statSync(filePath);
+    res.writeHead(200, {
+      "Content-Type": core.getMimeType(filePath),
+      "Content-Length": stat.size,
+      "Content-Disposition": `attachment; filename="${encodeURIComponent(safeName)}"`,
+      "X-Content-Type-Options": "nosniff",
+    });
+    fs.createReadStream(filePath).pipe(res);
+    return;
+  }
+
   if (method === "POST" && pathname === "/api/convert") {
+    if (activeConversions >= 2) {
+      sendJson(res, 429, { error: "Eyni anda maksimum 2 çevirmə mümkündür. Bir az sonra yenidən sınayın." });
+      return;
+    }
     const tmpUploadDir = path.join(os.tmpdir(), "yt_ultra_uploads");
     let uploaded;
+    activeConversions += 1;
     try {
       uploaded = await converter.parseMultipartUpload(req, { destDir: tmpUploadDir });
       if (!uploaded.filePath || !fs.existsSync(uploaded.filePath)) {
@@ -654,6 +780,7 @@ async function handleApi(req, res, urlObj) {
     } catch (err) {
       sendJson(res, 400, { error: err.message || "MP3 çevirmə uğursuz oldu." });
     } finally {
+      activeConversions = Math.max(0, activeConversions - 1);
       if (uploaded && uploaded.filePath && fs.existsSync(uploaded.filePath)) {
         try {
           fs.unlinkSync(uploaded.filePath);

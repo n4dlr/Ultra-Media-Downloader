@@ -9,7 +9,7 @@ const path = require("node:path");
 
 const { crc32Buffer, buildZipName, categorizeMediaFolder, createStreamingZip } = require("../lib/zip");
 const { buildFfmpegMp3Args, convertFileToMp3 } = require("../lib/converter");
-const { buildStatusFilter, ffprobeMedia, convertStatus, convertSticker, convertVoice } = require("../lib/whatsapp");
+const { buildStatusFilter, ffprobeMedia, convertStatus, convertSticker, convertVoice, cutLocalMedia } = require("../lib/whatsapp");
 
 test("ZIP writer creates valid UTF-8 STORE archive passing unzip -t (standard and ZIP64)", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-ultra-zip-"));
@@ -119,6 +119,43 @@ test("WhatsApp voice conversion returns mono OGG/Opus and rejects no-audio media
   }
 }, { timeout: 300000 });
 
+test("Local media cut validates time range and outputs exact MP4 and MP3 segments", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-ultra-local-cut-"));
+  try {
+    const source = path.join(tmpDir, "source.mp4");
+    execFileSync("ffmpeg", [
+      "-y", "-f", "lavfi", "-i", "testsrc2=size=128x96:rate=25:d=5",
+      "-f", "lavfi", "-i", "sine=frequency=440:duration=5",
+      "-shortest", "-pix_fmt", "yuv420p", source,
+    ], { stdio: "ignore" });
+
+    const mp4Path = path.join(tmpDir, "clip.mp4");
+    const mp4Result = await cutLocalMedia(source, mp4Path, {
+      format: "mp4",
+      cutStart: "00:00:01",
+      cutEnd: "00:00:03",
+    });
+    assert.ok(mp4Result.fileSize > 0);
+    const mp4Info = await ffprobeMedia(mp4Path);
+    assert.ok(mp4Info.duration >= 1.9 && mp4Info.duration <= 2.1);
+
+    const mp3Path = path.join(tmpDir, "clip.mp3");
+    const mp3Result = await cutLocalMedia(source, mp3Path, {
+      format: "mp3",
+      cutStart: "00:00:01",
+      cutEnd: "00:00:03",
+    });
+    assert.ok(mp3Result.fileSize > 0);
+    await assert.rejects(() => cutLocalMedia(source, path.join(tmpDir, "bad.mp4"), {
+      format: "mp4",
+      cutStart: "00:00:03",
+      cutEnd: "00:00:02",
+    }), /Son vaxt başlanğıcdan sonra olmalıdır/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}, { timeout: 300000 });
+
 test("MP3 converter builds safe ffmpeg args, converts audio, and reports clear error on silent video", async () => {
   const args = buildFfmpegMp3Args({
     inputPath: "/tmp/in.mp4",
@@ -128,44 +165,6 @@ test("MP3 converter builds safe ffmpeg args, converts audio, and reports clear e
     artist: "Tester",
   });
 
-  test("WhatsApp 3-minute status becomes two sequential 1080x1920 MP4 parts under 16 MB", async () => {
-    const blurFilter = buildStatusFilter(1080, 1920, "blur");
-    assert.match(blurFilter, /1080:1920/);
-    assert.match(buildStatusFilter(1080, 1920, "black"), /pad=1080:1920/);
-    assert.match(buildStatusFilter(1080, 1920, "crop"), /crop=1080:1920/);
-
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-ultra-whatsapp-"));
-    try {
-      const source = path.join(tmpDir, "source.mp4");
-      execFileSync("ffmpeg", [
-        "-y",
-        "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=30",
-        "-f", "lavfi", "-i", "sine=frequency=440:duration=180",
-        "-t", "180",
-        "-pix_fmt", "yuv420p",
-        source,
-      ], { stdio: "ignore", timeout: 180000 });
-
-      const outputDir = path.join(tmpDir, "status");
-      const result = await convertStatus(source, outputDir, {
-        fitMode: "black",
-        maxSeconds: 90,
-        maxBytes: 16 * 1024 * 1024,
-      });
-
-      assert.equal(result.parts.length, 2);
-      for (const part of result.parts) {
-        assert.equal(fs.existsSync(part.filePath), true);
-        assert.ok(part.fileSize < 16 * 1024 * 1024);
-        assert.ok(part.duration <= 90.05);
-        const probe = await ffprobeMedia(part.filePath);
-        assert.equal(probe.width, 1080);
-        assert.equal(probe.height, 1920);
-      }
-    } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-    }
-  }, { timeout: 600000 });
   assert.ok(args.includes("320k"));
   assert.ok(args.includes("title=Test Track"));
   assert.ok(args.includes("artist=Tester"));
@@ -210,3 +209,51 @@ test("MP3 converter builds safe ffmpeg args, converts audio, and reports clear e
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("WhatsApp 3-minute status becomes two sequential 1080x1920 MP4 parts under 16 MB", async () => {
+  const blurFilter = buildStatusFilter(1080, 1920, "blur");
+  assert.match(blurFilter, /1080:1920/);
+  assert.match(buildStatusFilter(1080, 1920, "black"), /pad=1080:1920/);
+  assert.match(buildStatusFilter(1080, 1920, "crop"), /crop=1080:1920/);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-ultra-whatsapp-"));
+  try {
+    const source = path.join(tmpDir, "source.mp4");
+    execFileSync("ffmpeg", [
+      "-y",
+      "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=30",
+      "-f", "lavfi", "-i", "sine=frequency=440:duration=180",
+      "-t", "180",
+      "-pix_fmt", "yuv420p",
+      source,
+    ], { stdio: "ignore", timeout: 180000 });
+
+    const outputDir = path.join(tmpDir, "status");
+    const result = await convertStatus(source, outputDir, {
+      fitMode: "black",
+      maxSeconds: 90,
+      maxBytes: 16 * 1024 * 1024,
+    });
+
+    assert.equal(result.parts.length, 2);
+    for (const part of result.parts) {
+      assert.equal(fs.existsSync(part.filePath), true);
+      assert.ok(part.fileSize < 16 * 1024 * 1024);
+      assert.ok(part.duration <= 90.05);
+      const probe = await ffprobeMedia(part.filePath);
+      assert.equal(probe.width, 1080);
+      assert.equal(probe.height, 1920);
+    }
+
+    const trimmed = await convertStatus(source, path.join(tmpDir, "status-cut"), {
+      fitMode: "black",
+      maxSeconds: 90,
+      cutStart: "00:00:02",
+      cutEnd: "00:00:04",
+    });
+    assert.equal(trimmed.parts.length, 1);
+    assert.ok(trimmed.parts[0].duration >= 1.9 && trimmed.parts[0].duration <= 2.1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}, { timeout: 600000 });
