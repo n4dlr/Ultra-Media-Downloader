@@ -6,7 +6,9 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn, execFile } = require("node:child_process");
 const core = require("./lib/core");
-const { JobManager, checkBinary, resolveYtDlp } = require("./lib/jobs");
+const providers = require("./lib/providers");
+const { resolveYtDlp, resolveGalleryDl } = require("./lib/providers/common");
+const { JobManager, checkBinary } = require("./lib/jobs");
 
 const PORT = Number.parseInt(process.env.PORT, 10) || 3000;
 const HOST = process.env.HOST || "127.0.0.1";
@@ -73,7 +75,7 @@ function validateRequestSecurity(req, { bindHost = HOST, port = PORT, pathname =
   return { ok: true };
 }
 
-const manager = new JobManager();
+const manager = new JobManager(undefined, { cookiesEnabled: COOKIE_FEATURES_ENABLED });
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
@@ -197,8 +199,9 @@ async function handleApi(req, res, urlObj) {
   const method = req.method || "GET";
 
   if (method === "GET" && pathname === "/api/health") {
-    const [ytdlp, ffmpeg, deno] = await Promise.all([
+    const [ytdlp, gallerydl, ffmpeg, deno] = await Promise.all([
       checkBinary(resolveYtDlp(), ["--version"]),
+      checkBinary(resolveGalleryDl(), ["--version"]),
       checkBinary("ffmpeg", ["-version"]),
       checkBinary("deno", ["--version"]),
     ]);
@@ -206,7 +209,8 @@ async function handleApi(req, res, urlObj) {
       ok: ytdlp.ok,
       platform: process.platform,
       node: process.version,
-      tools: { ytdlp, ffmpeg, deno },
+      cookiesEnabled: COOKIE_FEATURES_ENABLED,
+      tools: { ytdlp, gallerydl, ffmpeg, deno },
       stats: manager.getSnapshot().stats,
     });
     return;
@@ -314,12 +318,17 @@ async function handleApi(req, res, urlObj) {
 
   if (method === "POST" && pathname === "/api/info") {
     const body = await readJsonBody(req);
-    const check = core.validateYouTubeUrl(body.url);
+    const check = providers.validateAnyUrl(body.url);
     if (!check.ok) {
       sendJson(res, 400, { error: check.error });
       return;
     }
-    const info = await manager.fetchInfo(check.url);
+    const info = await manager.fetchInfo(check.url, {
+      cookiesFile: body.cookiesFile,
+      cookiesFromBrowser: body.cookiesFromBrowser,
+      limit: body.limit,
+      cursor: body.cursor,
+    });
     sendJson(res, 200, info);
     return;
   }
@@ -328,11 +337,15 @@ async function handleApi(req, res, urlObj) {
     const body = await readJsonBody(req);
     const items = Array.isArray(body.items) ? body.items : [];
     if (!items.length) {
-      sendJson(res, 400, { error: "Ən azı bir video seçin." });
+      sendJson(res, 400, { error: "Ən azı bir element seçin." });
       return;
     }
-    if (items.length > 200) {
-      sendJson(res, 400, { error: "Bir dəfəyə maksimum 200 video əlavə edilə bilər." });
+    const ytCount = items.filter((it) => {
+      const p = providers.resolveProvider(it && it.url);
+      return p && p.id === "youtube";
+    }).length;
+    if (ytCount > 200) {
+      sendJson(res, 400, { error: "Bir dəfəyə maksimum 200 YouTube videosu əlavə edilə bilər." });
       return;
     }
     const created = manager.enqueue(items, body.options || {});
@@ -341,7 +354,7 @@ async function handleApi(req, res, urlObj) {
       return;
     }
     if (!created.length) {
-      sendJson(res, 400, { error: "Heç bir etibarlı YouTube linki tapılmadı." });
+      sendJson(res, 400, { error: "Heç bir etibarlı link tapılmadı." });
       return;
     }
     sendJson(res, 201, { created, snapshot: manager.getSnapshot() });

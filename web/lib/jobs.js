@@ -6,23 +6,12 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const core = require("./core");
+const providers = require("./providers");
+const { resolveYtDlp, checkDiskSpace, classifyError } = require("./providers/common");
 
 const DEFAULT_DOWNLOAD_ROOT = path.join(os.homedir(), "Downloads", "YouTube Ultra");
 const FILE_TTL_MS = 30 * 60 * 1000; // 30 minutes (for cleanup of stale queue entries)
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
-
-function resolveYtDlp() {
-  const ext = process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp";
-  const localBin = path.join(__dirname, "..", "bin", ext);
-  try {
-    if (fs.existsSync(localBin) && fs.statSync(localBin).isFile()) {
-      return localBin;
-    }
-  } catch {
-    /* ignore */
-  }
-  return "yt-dlp";
-}
 
 function checkBinary(name, args = ["--version"]) {
   return new Promise((resolve) => {
@@ -40,6 +29,8 @@ function checkBinary(name, args = ["--version"]) {
 class JobManager {
   constructor(downloadRoot = DEFAULT_DOWNLOAD_ROOT, opts = {}) {
     this.platform = opts.platform || process.platform;
+    this.cookiesEnabled = opts.cookiesEnabled !== false;
+    this.queuePausedReason = "";
     this.downloadRoot = downloadRoot;
     try {
       fs.mkdirSync(this.downloadRoot, { recursive: true });
@@ -98,6 +89,7 @@ class JobManager {
   serializeJob(job) {
     return {
       id: job.id,
+      platform: job.platform || "youtube",
       videoId: job.videoId,
       title: job.title,
       url: job.url,
@@ -139,6 +131,7 @@ class JobManager {
     return {
       concurrency: this.concurrency,
       downloadRoot: this.downloadRoot,
+      queuePausedReason: this.queuePausedReason || "",
       stats: { total, completed, failed, active, avgPercent },
       jobs,
     };
@@ -152,6 +145,7 @@ class JobManager {
   enqueue(items, options = {}) {
     const opts = core.normalizeOptions(options);
     this.concurrency = opts.concurrency;
+    this.queuePausedReason = "";
 
     if (options.outputDir) {
       const dirRes = this.setDownloadRoot(options.outputDir);
@@ -167,6 +161,11 @@ class JobManager {
       : this.downloadRoot;
     fs.mkdirSync(targetDir, { recursive: true });
 
+    const disk = checkDiskSpace(targetDir);
+    if (!disk.ok) {
+      return { error: disk.error, created: [] };
+    }
+
     const maxIndex = items.reduce(
       (max, item, i) => Math.max(max, Number.parseInt(item.index, 10) || i + 1),
       items.length
@@ -174,10 +173,11 @@ class JobManager {
     const padWidth = String(maxIndex).length >= 2 ? String(maxIndex).length : 2;
     const created = [];
     const baseTime = Date.now();
+    const archiveDir = path.join(this.downloadRoot, ".archives");
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const check = core.validateYouTubeUrl(item.url);
+      const check = providers.validateAnyUrl(item.url);
       if (!check.ok) continue;
 
       const id = crypto.randomBytes(6).toString("hex");
@@ -186,25 +186,45 @@ class JobManager {
         ? `${String(seqNum).padStart(padWidth, "0")} -`
         : "";
 
+      const archiveFile = options.useArchive !== false
+        ? path.join(archiveDir, `${check.platform}_archive.txt`)
+        : "";
+      if (archiveFile) {
+        try {
+          fs.mkdirSync(archiveDir, { recursive: true });
+        } catch {
+          /* ignore */
+        }
+      }
+
       const job = {
         id,
+        platform: check.platform,
         index: seqNum,
         prefix,
         videoId: String(item.id || id),
-        title: String(item.title || "YouTube Video"),
+        title: String(item.title || `${check.provider.label} Media`),
         url: check.url,
         thumbnail: typeof item.thumbnail === "string" ? item.thumbnail : "",
         duration: String(item.duration || ""),
         format: opts.format,
         quality: opts.quality,
+        audioBitrate: options.audioBitrate || "192",
+        cookiesFile: this.cookiesEnabled ? (options.cookiesFile || "") : "",
+        cookiesFromBrowser: this.cookiesEnabled ? (options.cookiesFromBrowser || "") : "",
+        archiveFile,
+        mediaType: item.mediaType || check.type || "video",
         status: "queued",
         percent: 0,
         size: "",
         speed: "",
         eta: "",
         error: "",
+        retries: 0,
+        maxRetries: 3,
         dir: targetDir,
         filePath: "",
+        finalFilePath: "",
         fileName: "",
         fileSize: 0,
         createdAt: baseTime + i,
@@ -221,18 +241,28 @@ class JobManager {
   }
 
   pump() {
+    if (this.queuePausedReason) return;
     let running = 0;
+    let runningIg = 0;
+    let runningTt = 0;
     for (const j of this.jobs.values()) {
-      if (j.status === "downloading" || j.status === "paused") running++;
+      if (j.status === "downloading" || j.status === "paused") {
+        running++;
+        if (j.platform === "instagram") runningIg++;
+        if (j.platform === "tiktok") runningTt++;
+      }
     }
     if (running >= this.concurrency) return;
 
     for (const job of this.jobs.values()) {
       if (running >= this.concurrency) break;
-      if (job.status === "queued") {
-        running++;
-        this.startJob(job);
-      }
+      if (job.status !== "queued") continue;
+      if (job.platform === "instagram" && runningIg >= 1) continue;
+      if (job.platform === "tiktok" && runningTt >= 3) continue;
+      running++;
+      if (job.platform === "instagram") runningIg++;
+      if (job.platform === "tiktok") runningTt++;
+      this.startJob(job);
     }
   }
 
@@ -247,22 +277,34 @@ class JobManager {
     fs.mkdirSync(job.workDir, { recursive: true });
     this.emitJob(job);
 
-    const args = core.buildDownloadArgs({
-      url: job.url,
+    const provider = providers.getProvider(job.platform) || providers.resolveProvider(job.url);
+    if (!provider) {
+      job.status = "error";
+      job.error = "Dəstəklənməyən platforma.";
+      job.finishedAt = Date.now();
+      this.emitJob(job);
+      this.pump();
+      return;
+    }
+
+    const cmdSpec = provider.buildDownload(job, {
       format: job.format,
       quality: job.quality,
+      audioBitrate: job.audioBitrate,
       outputDir: job.workDir,
-      title: job.title,
       prefix: job.prefix || "",
+      cookiesEnabled: this.cookiesEnabled,
+      cookiesFile: job.cookiesFile,
+      cookiesFromBrowser: job.cookiesFromBrowser,
+      archiveFile: job.archiveFile,
     });
 
-    const ytBin = resolveYtDlp();
     let child;
     try {
-      child = spawn(ytBin, args, { shell: false, stdio: ["ignore", "pipe", "pipe"] });
+      child = spawn(cmdSpec.bin, cmdSpec.args, { shell: false, stdio: ["ignore", "pipe", "pipe"] });
     } catch (err) {
       job.status = "error";
-      job.error = `yt-dlp başladılmadı: ${err.message}`;
+      job.error = `${cmdSpec.tool} başladılmadı: ${err.message}`;
       job.finishedAt = Date.now();
       this.emitJob(job);
       this.pump();
@@ -278,7 +320,7 @@ class JobManager {
       const lines = buf.split(/\r?\n|\r/);
       buf = lines.pop() || "";
       for (const line of lines) {
-        const parsed = core.parseProgressLine(line);
+        const parsed = provider.parseProgress(line);
         if (!parsed) continue;
         if (parsed.type === "progress") {
           job.percent = parsed.percent;
@@ -540,27 +582,14 @@ class JobManager {
     if (changed) this.broadcast("snapshot", this.getSnapshot());
   }
 
-  fetchInfo(rawUrl) {
-    return new Promise((resolve, reject) => {
-      const check = core.validateYouTubeUrl(rawUrl);
-      if (!check.ok) {
-        reject(new Error(check.error));
-        return;
-      }
-      const args = core.buildFetchArgs(check.url);
-      const ytBin = resolveYtDlp();
-      execFile(ytBin, args, { maxBuffer: 25 * 1024 * 1024, timeout: 60000 }, (err, stdout, stderr) => {
-        if (err && !stdout) {
-          const msg = String(stderr || err.message).split(/\r?\n/).filter(Boolean).pop() || "Məlumat alınmadı.";
-          reject(new Error(msg));
-          return;
-        }
-        try {
-          resolve(core.parsePlaylistJson(stdout, check.url));
-        } catch (parseErr) {
-          reject(new Error(`Playlist məlumatı oxunmadı: ${parseErr.message}`));
-        }
-      });
+  async fetchInfo(rawUrl, options = {}) {
+    const check = providers.validateAnyUrl(rawUrl);
+    if (!check.ok) {
+      throw new Error(check.error);
+    }
+    return check.provider.list(check.url, {
+      ...options,
+      cookiesEnabled: this.cookiesEnabled,
     });
   }
 }

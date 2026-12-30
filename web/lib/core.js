@@ -74,13 +74,23 @@ function normalizeOptions(input = {}) {
   return { format, quality, concurrency };
 }
 
+const WINDOWS_RESERVED_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
 function sanitizeFilename(name, fallback = "video") {
-  const cleaned = String(name || "")
+  let cleaned = String(name || "")
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 120);
-  return cleaned || fallback;
+  if (!cleaned || cleaned === "." || cleaned === ".." || WINDOWS_RESERVED_RE.test(cleaned)) {
+    return fallback;
+  }
+  // Strip trailing dots/spaces (forbidden on Windows)
+  cleaned = cleaned.replace(/[. ]+$/, "").trim();
+  if (!cleaned || WINDOWS_RESERVED_RE.test(cleaned)) {
+    return fallback;
+  }
+  return cleaned;
 }
 
 /**
