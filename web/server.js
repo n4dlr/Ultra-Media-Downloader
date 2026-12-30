@@ -333,6 +333,26 @@ async function handleApi(req, res, urlObj) {
     return;
   }
 
+  if (method === "POST" && pathname === "/api/profile/list") {
+    const body = await readJsonBody(req);
+    const check = providers.validateAnyUrl(body.url);
+    if (!check.ok) {
+      sendJson(res, 400, { error: check.error });
+      return;
+    }
+    const allowedSections = new Set(["posts", "highlights", "reposts", "avatar"]);
+    const section = allowedSections.has(body.section) ? body.section : undefined;
+    const info = await manager.fetchInfo(check.url, {
+      section,
+      limit: body.limit,
+      cursor: body.cursor,
+      cookiesFile: body.cookiesFile,
+      cookiesFromBrowser: body.cookiesFromBrowser,
+    });
+    sendJson(res, 200, info);
+    return;
+  }
+
   if (method === "POST" && pathname === "/api/jobs") {
     const body = await readJsonBody(req);
     const items = Array.isArray(body.items) ? body.items : [];

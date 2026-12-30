@@ -374,9 +374,32 @@ class JobManager {
           job.error = "Yükləmə bitdi, amma çıxış faylı tapılmadı.";
         }
       } else {
-        job.status = "error";
-        job.error =
-          lastErrLine || (signal ? `Proses dayandırıldı (${signal})` : `yt-dlp xəta kodu: ${code}`);
+        const errInfo = classifyError(lastErrLine);
+        if (errInfo.pauseQueue) {
+          job.status = "error";
+          job.error = errInfo.message;
+          this.queuePausedReason = errInfo.message;
+          this.broadcast("queue_paused", { reason: errInfo.message });
+        } else if (
+          job.retries < (job.maxRetries || 3) &&
+          errInfo.code === "UNKNOWN" &&
+          !/unsupported|not found|404/i.test(lastErrLine)
+        ) {
+          job.retries += 1;
+          const delayMs = Math.min(16000, Math.pow(2, job.retries) * 1000);
+          job.status = "queued";
+          job.speed = `Yenidən cəhd (${job.retries}/${job.maxRetries || 3})…`;
+          job.error = "";
+          this.emitJob(job);
+          setTimeout(() => this.pump(), delayMs);
+          return;
+        } else {
+          job.status = "error";
+          job.error =
+            errInfo.message ||
+            lastErrLine ||
+            (signal ? `Proses dayandırıldı (${signal})` : `${cmdSpec.tool} xəta kodu: ${code}`);
+        }
       }
       job.finishedAt = Date.now();
       this.emitJob(job);

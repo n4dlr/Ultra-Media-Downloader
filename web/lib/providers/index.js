@@ -1,8 +1,10 @@
 "use strict";
 
 const youtube = require("./youtube");
+const tiktok = require("./tiktok");
+const instagram = require("./instagram");
 
-const PROVIDERS = [youtube];
+const PROVIDERS = [youtube, tiktok, instagram];
 
 function registerProvider(provider) {
   if (!provider || !provider.id) return;
