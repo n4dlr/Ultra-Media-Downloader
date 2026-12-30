@@ -9,7 +9,7 @@ const path = require("node:path");
 
 const { crc32Buffer, buildZipName, categorizeMediaFolder, createStreamingZip } = require("../lib/zip");
 const { buildFfmpegMp3Args, convertFileToMp3 } = require("../lib/converter");
-const { buildStatusFilter, ffprobeMedia, convertStatus } = require("../lib/whatsapp");
+const { buildStatusFilter, ffprobeMedia, convertStatus, convertSticker, convertVoice } = require("../lib/whatsapp");
 
 test("ZIP writer creates valid UTF-8 STORE archive passing unzip -t (standard and ZIP64)", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-ultra-zip-"));
@@ -54,6 +54,70 @@ test("ZIP writer creates valid UTF-8 STORE archive passing unzip -t (standard an
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("WhatsApp static and animated stickers stay within size limits", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-ultra-sticker-"));
+  try {
+    const png = path.join(tmpDir, "static.png");
+    execFileSync("ffmpeg", [
+      "-y", "-f", "lavfi", "-i", "color=c=red:s=256x256:d=1",
+      "-frames:v", "1", png,
+    ], { stdio: "ignore" });
+
+    const staticWebp = path.join(tmpDir, "static.webp");
+    const staticResult = await convertSticker(png, staticWebp, { kind: "static" });
+    assert.equal(staticResult.animated, false);
+    assert.equal(staticResult.fileSize <= 100 * 1024, true);
+    const staticProbe = await ffprobeMedia(staticWebp);
+    assert.equal(staticProbe.width, 512);
+    assert.equal(staticProbe.height, 512);
+
+    const gif = path.join(tmpDir, "anim.gif");
+    execFileSync("ffmpeg", [
+      "-y", "-f", "lavfi", "-i", "testsrc2=s=128x128:d=2:r=12",
+      "-loop", "0", gif,
+    ], { stdio: "ignore" });
+
+    const animatedWebp = path.join(tmpDir, "animated.webp");
+    const animatedResult = await convertSticker(gif, animatedWebp, { kind: "animated" });
+    assert.equal(animatedResult.animated, true);
+    assert.ok(animatedResult.fileSize <= 500 * 1024);
+    assert.ok(animatedResult.duration <= 10);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}, { timeout: 300000 });
+
+test("WhatsApp voice conversion returns mono OGG/Opus and rejects no-audio media", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-ultra-voice-"));
+  try {
+    const withAudio = path.join(tmpDir, "with_audio.mp4");
+    execFileSync("ffmpeg", [
+      "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+      "-f", "lavfi", "-i", "color=c=blue:s=64x64:d=2",
+      "-shortest", "-pix_fmt", "yuv420p", withAudio,
+    ], { stdio: "ignore" });
+
+    const voice = path.join(tmpDir, "voice.ogg");
+    const result = await convertVoice(withAudio, voice);
+    assert.equal(result.fileSize > 0, true);
+    const probe = await ffprobeMedia(voice);
+    assert.equal(probe.audio.codec_name, "opus");
+    assert.equal(probe.audio.channels, 1);
+
+    const noAudio = path.join(tmpDir, "no_audio.mp4");
+    execFileSync("ffmpeg", [
+      "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1",
+      "-an", noAudio,
+    ], { stdio: "ignore" });
+    await assert.rejects(
+      () => convertVoice(noAudio, path.join(tmpDir, "fail.ogg")),
+      /səs axını yoxdur/i
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}, { timeout: 300000 });
 
 test("MP3 converter builds safe ffmpeg args, converts audio, and reports clear error on silent video", async () => {
   const args = buildFfmpegMp3Args({

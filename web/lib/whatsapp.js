@@ -37,16 +37,21 @@ async function ffprobeMedia(inputPath) {
   }
   const video = (data.streams || []).find((s) => s.codec_type === "video");
   const audio = (data.streams || []).find((s) => s.codec_type === "audio");
-  const duration = Number(video && video.duration ? video.duration : data.format && data.format.duration);
-  if (!video || !Number.isFinite(duration) || duration <= 0) {
-    throw new Error("Bu fayl işlənə bilən video deyil.");
+  const durationCandidate = video && video.duration
+    ? video.duration
+    : audio && audio.duration
+      ? audio.duration
+      : data.format && data.format.duration;
+  const duration = Number(durationCandidate);
+  if (!video && !audio) {
+    throw new Error("Bu fayl işlənə bilən video və ya audio deyil.");
   }
   return {
     video,
     audio,
-    duration,
-    width: Number(video.width) || 0,
-    height: Number(video.height) || 0,
+    duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
+    width: Number(video && video.width) || 0,
+    height: Number(video && video.height) || 0,
   };
 }
 
@@ -220,6 +225,89 @@ async function convertStatus(inputPath, outputDir, fields = {}) {
   };
 }
 
+async function convertSticker(inputPath, outputPath, fields = {}) {
+  const cfg = loadConfig();
+  const probe = await ffprobeMedia(inputPath);
+  const kind = String(fields.kind || "auto").toLowerCase();
+  const hasVideo = probe.video && true;
+  const animated = kind === "animated" || (kind === "auto" && (hasVideo && /\.(gif|webm)$/i.test(inputPath) || probe.duration > 0.5));
+
+  if (!animated) {
+    const args = [
+      "-y", "-hide_banner", "-protocol_whitelist", "file",
+      "-i", inputPath,
+      "-vf", "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba",
+      "-frames:v", "1",
+      "-lossless", "0",
+      "-c:v", "libwebp",
+      "-quality", "82",
+      "-compression_level", "6",
+      outputPath,
+    ];
+    const res = await spawnCollect("ffmpeg", args, { idleTimeoutMs: 30000, maxTimeoutMs: 120000 });
+    if (res.code !== 0) throw new Error(res.stderr.split(/\r?\n/).filter(Boolean).pop()?.slice(0, 220) || "Statik sticker hazırlanmadı.");
+  } else {
+    const maxSeconds = Math.min(10, probe.duration);
+    const fpsAttempts = [12, 10, 8, 6];
+    const qualityAttempts = [75, 62, 50, 38];
+    let lastError = "";
+    for (let i = 0; i < fpsAttempts.length; i++) {
+      const args = [
+        "-y", "-hide_banner", "-protocol_whitelist", "file",
+        "-i", inputPath,
+        "-t", maxSeconds.toFixed(3),
+        "-vf", `fps=${fpsAttempts[i]},scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba`,
+        "-an", "-loop", "0",
+        "-c:v", "libwebp",
+        "-quality", String(qualityAttempts[i]),
+        "-compression_level", "6",
+        "-t", maxSeconds.toFixed(3),
+        outputPath,
+      ];
+      const res = await spawnCollect("ffmpeg", args, { idleTimeoutMs: 60000, maxTimeoutMs: 300000 });
+      if (res.code !== 0) {
+        lastError = res.stderr.split(/\r?\n/).filter(Boolean).pop() || "Animasiyalı sticker hazırlanmadı.";
+        continue;
+      }
+      if (fs.existsSync(outputPath) && fs.statSync(outputPath).size <= cfg.sticker.animatedMaxBytes) {
+        return { ok: true, animated: true, outputPath, fileSize: fs.statSync(outputPath).size, fps: fpsAttempts[i], duration: maxSeconds };
+      }
+    }
+    throw new Error(lastError || "Animasiyalı sticker 500 KB limitinə endirilə bilmədi. Daha qısa və aşağı FPS video sınayın.");
+  }
+
+  if (!fs.existsSync(outputPath)) throw new Error("Statik sticker faylı yaradılmadı.");
+  const size = fs.statSync(outputPath).size;
+  if (size > cfg.sticker.staticMaxBytes) {
+    throw new Error(`Statik sticker 100 KB limitini keçdi (${Math.ceil(size / 1024)} KB). Daha sadə şəkil sınayın.`);
+  }
+  return { ok: true, animated: false, outputPath, fileSize: size };
+}
+
+async function convertVoice(inputPath, outputPath) {
+  const probe = await ffprobeMedia(inputPath);
+  if (!probe.audio) throw new Error("Bu faylda səs axını yoxdur. Yalnız səsli video və ya audio fayl seçin.");
+  const cfg = loadConfig();
+  const args = [
+    "-y", "-hide_banner", "-protocol_whitelist", "file",
+    "-i", inputPath,
+    "-vn",
+    "-c:a", "libopus",
+    "-b:a", `${cfg.voice.bitrateKbps}k`,
+    "-ac", "1",
+    "-vbr", "on",
+    "-application", "voip",
+    "-t", "120",
+    outputPath,
+  ];
+  const res = await spawnCollect("ffmpeg", args, { idleTimeoutMs: 60000, maxTimeoutMs: 300000 });
+  if (res.code !== 0) {
+    throw new Error(res.stderr.split(/\r?\n/).filter(Boolean).pop()?.slice(0, 220) || "WhatsApp səsli mesajı hazırlanmadı.");
+  }
+  if (!fs.existsSync(outputPath)) throw new Error("OGG/Opus faylı yaradılmadı.");
+  return { ok: true, outputPath, fileSize: fs.statSync(outputPath).size };
+}
+
 module.exports = {
   CONFIG_PATH,
   loadConfig,
@@ -227,4 +315,6 @@ module.exports = {
   buildStatusFilter,
   probeLibWebp,
   convertStatus,
+  convertSticker,
+  convertVoice,
 };

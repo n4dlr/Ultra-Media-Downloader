@@ -66,7 +66,12 @@ function validateRequestSecurity(req, { bindHost = HOST, port = PORT, pathname =
       .toLowerCase()
       .split(";")[0]
       .trim();
-    const allowMultipart = (pathname === "/api/convert" || pathname === "/api/whatsapp/status") && ct === "multipart/form-data";
+    const allowMultipart = (
+      pathname === "/api/convert" ||
+      pathname === "/api/whatsapp/status" ||
+      pathname === "/api/whatsapp/sticker" ||
+      pathname === "/api/whatsapp/voice"
+    ) && ct === "multipart/form-data";
     if (!allowMultipart && ct !== "application/json") {
       return {
         ok: false,
@@ -400,6 +405,146 @@ async function handleApi(req, res, urlObj) {
       return;
     }
     sendJson(res, 201, { created, snapshot: manager.getSnapshot() });
+    return;
+  }
+
+  if (method === "POST" && pathname === "/api/whatsapp/sticker") {
+    if (activeWhatsAppConversions >= 2) {
+      sendJson(res, 429, { error: "Eyni anda maksimum 2 WhatsApp çevirməsi mümkündür." });
+      return;
+    }
+    const tmpUploadDir = path.join(os.tmpdir(), "yt_ultra_whatsapp_stickers");
+    let uploaded;
+    let outputDir = "";
+    activeWhatsAppConversions += 1;
+    try {
+      uploaded = await converter.parseMultipartUpload(req, { destDir: tmpUploadDir });
+      if (!uploaded.filePath) {
+        sendJson(res, 400, { error: "Şəkil, GIF və ya video seçin." });
+        return;
+      }
+      const batchId = crypto.randomBytes(8).toString("hex");
+      outputDir = path.join(manager.downloadRoot, ".whatsapp-stickers", batchId);
+      fs.mkdirSync(outputDir, { recursive: true });
+      const outputPath = path.join(outputDir, uploaded.fields.kind === "animated" ? "sticker.webp" : "sticker.webp");
+      const result = await whatsapp.convertSticker(uploaded.filePath, outputPath, uploaded.fields);
+      const cleanupTimer = setTimeout(() => {
+        try { fs.rmSync(outputDir, { recursive: true, force: true }); } catch { /* ignore */ }
+      }, 30 * 60 * 1000);
+      if (cleanupTimer.unref) cleanupTimer.unref();
+      sendJson(res, 200, {
+        ok: true,
+        animated: result.animated,
+        fileName: "sticker.webp",
+        fileSize: result.fileSize,
+        downloadUrl: `/api/whatsapp/sticker/file/${batchId}/sticker.webp`,
+        fps: result.fps || null,
+      });
+    } catch (err) {
+      if (outputDir) {
+        try { fs.rmSync(outputDir, { recursive: true, force: true }); } catch { /* ignore */ }
+      }
+      sendJson(res, 400, { error: err.message || "Sticker hazırlanmadı." });
+    } finally {
+      activeWhatsAppConversions = Math.max(0, activeWhatsAppConversions - 1);
+      if (uploaded && uploaded.filePath && fs.existsSync(uploaded.filePath)) {
+        try { fs.unlinkSync(uploaded.filePath); } catch { /* ignore */ }
+      }
+    }
+    return;
+  }
+
+  const whatsappStickerMatch = pathname.match(/^\/api\/whatsapp\/sticker\/file\/([a-f0-9]+)\/([^/]+)$/);
+  if (whatsappStickerMatch && method === "GET") {
+    const batchId = whatsappStickerMatch[1];
+    const safeName = path.basename(decodeURIComponent(whatsappStickerMatch[2]));
+    if (safeName !== "sticker.webp") {
+      sendJson(res, 404, { error: "Sticker tapılmadı." });
+      return;
+    }
+    const filePath = path.resolve(manager.downloadRoot, ".whatsapp-stickers", batchId, safeName);
+    const baseDir = path.resolve(manager.downloadRoot, ".whatsapp-stickers", batchId);
+    if (!filePath.startsWith(baseDir + path.sep) || !fs.existsSync(filePath)) {
+      sendJson(res, 404, { error: "Sticker tapılmadı." });
+      return;
+    }
+    const stat = fs.statSync(filePath);
+    res.writeHead(200, {
+      "Content-Type": "image/webp",
+      "Content-Length": stat.size,
+      "Content-Disposition": `attachment; filename="${safeName}"`,
+      "X-Content-Type-Options": "nosniff",
+    });
+    fs.createReadStream(filePath).pipe(res);
+    return;
+  }
+
+  if (method === "POST" && pathname === "/api/whatsapp/voice") {
+    if (activeWhatsAppConversions >= 2) {
+      sendJson(res, 429, { error: "Eyni anda maksimum 2 WhatsApp çevirməsi mümkündür." });
+      return;
+    }
+    const tmpUploadDir = path.join(os.tmpdir(), "yt_ultra_whatsapp_voice");
+    let uploaded;
+    let outputDir = "";
+    activeWhatsAppConversions += 1;
+    try {
+      uploaded = await converter.parseMultipartUpload(req, { destDir: tmpUploadDir });
+      if (!uploaded.filePath) {
+        sendJson(res, 400, { error: "Səsli fayl və ya səsli video seçin." });
+        return;
+      }
+      const batchId = crypto.randomBytes(8).toString("hex");
+      outputDir = path.join(manager.downloadRoot, ".whatsapp-voice", batchId);
+      fs.mkdirSync(outputDir, { recursive: true });
+      const outputPath = path.join(outputDir, "voice.ogg");
+      const result = await whatsapp.convertVoice(uploaded.filePath, outputPath);
+      const cleanupTimer = setTimeout(() => {
+        try { fs.rmSync(outputDir, { recursive: true, force: true }); } catch { /* ignore */ }
+      }, 30 * 60 * 1000);
+      if (cleanupTimer.unref) cleanupTimer.unref();
+      sendJson(res, 200, {
+        ok: true,
+        fileName: "voice.ogg",
+        fileSize: result.fileSize,
+        downloadUrl: `/api/whatsapp/voice/file/${batchId}/voice.ogg`,
+      });
+    } catch (err) {
+      if (outputDir) {
+        try { fs.rmSync(outputDir, { recursive: true, force: true }); } catch { /* ignore */ }
+      }
+      sendJson(res, 400, { error: err.message || "Səsli mesaj hazırlanmadı." });
+    } finally {
+      activeWhatsAppConversions = Math.max(0, activeWhatsAppConversions - 1);
+      if (uploaded && uploaded.filePath && fs.existsSync(uploaded.filePath)) {
+        try { fs.unlinkSync(uploaded.filePath); } catch { /* ignore */ }
+      }
+    }
+    return;
+  }
+
+  const whatsappVoiceMatch = pathname.match(/^\/api\/whatsapp\/voice\/file\/([a-f0-9]+)\/([^/]+)$/);
+  if (whatsappVoiceMatch && method === "GET") {
+    const batchId = whatsappVoiceMatch[1];
+    const safeName = path.basename(decodeURIComponent(whatsappVoiceMatch[2]));
+    if (safeName !== "voice.ogg") {
+      sendJson(res, 404, { error: "Səsli mesaj tapılmadı." });
+      return;
+    }
+    const filePath = path.resolve(manager.downloadRoot, ".whatsapp-voice", batchId, safeName);
+    const baseDir = path.resolve(manager.downloadRoot, ".whatsapp-voice", batchId);
+    if (!filePath.startsWith(baseDir + path.sep) || !fs.existsSync(filePath)) {
+      sendJson(res, 404, { error: "Səsli mesaj tapılmadı." });
+      return;
+    }
+    const stat = fs.statSync(filePath);
+    res.writeHead(200, {
+      "Content-Type": "audio/ogg",
+      "Content-Length": stat.size,
+      "Content-Disposition": `attachment; filename="${safeName}"`,
+      "X-Content-Type-Options": "nosniff",
+    });
+    fs.createReadStream(filePath).pipe(res);
     return;
   }
 

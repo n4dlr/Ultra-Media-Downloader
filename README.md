@@ -7,7 +7,7 @@
 ![Version](https://img.shields.io/badge/version-v5.1.0_Web_%2B_v3.0_Desktop-ef4444?style=for-the-badge)
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=node.js&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/npm_dependencies-0-38bdf8?style=for-the-badge)
-![Tests](https://img.shields.io/badge/tests-34_Node_%2B_5_Python-informational?style=for-the-badge)
+![Tests](https://img.shields.io/badge/tests-37_Node_%2B_5_Python-informational?style=for-the-badge)
 ![Python](https://img.shields.io/badge/Python-3.10%2B_Tkinter-3776ab?style=for-the-badge&logo=python&logoColor=white)
 
 </div>
@@ -93,6 +93,12 @@ npm start     # http://127.0.0.1:3000
 - 3 dəqiqəlik video avtomatik olaraq `part_01.mp4` və `part_02.mp4` kimi ardıcıl hissələrə bölünür.
 - WhatsApp-ın libwebp dəstəyinin mövcudluğu `/api/health` nəticəsində göstərilir.
 
+### WhatsApp sticker və səsli mesaj
+- Şəkil və ya GIF/video fayllarını 512×512 statik/animasiyalı WebP stickerə çevirir.
+- Statik sticker 100 KB-dan, animasiyalı sticker 500 KB-dan kiçik və 10 saniyə limitində hazırlanır.
+- Səsli video və ya audio fayllardan mono OGG/Opus səsli mesaj yaradır.
+- Sticker paketinə əlavə etmək yalnız telefonda ayrıca edilir.
+
 ### 6. İnterfeys (Azərbaycan dilində)
 - **Video / Profil / Çevirici (MP3) / WhatsApp** tabları, link sahəsində avtomatik platforma + tip nişanı.
 - **Profil kartı:** Avatar, ad, açıq/gizli status nişanı, limit seçimi (`50 / 200 / hamısı`) və səhifələmə (`Daha çox yüklə`).
@@ -141,7 +147,7 @@ npm start     # http://127.0.0.1:3000
 
 | Funksiya | Vəziyyət | Qeyd |
 |---|---|---|
-| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **34 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
+| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **37 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
 | Python desktop testləri | **İşləyir (5/5)** | `python3 -m unittest discover -s tests -v` |
 | `yt-dlp` TikTok profil siyahısı (`--simulate`) | **İşləyir** | `yt-dlp 2026.12.12` ilə sınanıb (`tiktok:effect/sound/tag` upstream broken) |
 | `gallery-dl` TikTok DP & repostlar (`--simulate`) | **İşləyir** | `gallery-dl 1.32.23` ilə sınanıb |
@@ -149,11 +155,12 @@ npm start     # http://127.0.0.1:3000
 | Lokal MP4 → MP3 (`ffmpeg 6.1.1`) | **İşləyir** | Səsli video çevirməsi və səssiz videoda aydın xəta sınanıb |
 | Axınlı ZIP64 ixracı (`unzip -t`) | **İşləyir** | Standart və ZIP64 rejimində `unzip -t` keçib |
 | WhatsApp 3 dəqiqəlik status bölmə/sıxma | **İşləyir** | Lavfi test videosu ilə 1080×1920, iki hissə, ≤90 s və <16 MB `ffprobe` yoxlanıb |
+| WhatsApp statik/animasiyalı sticker və OGG/Opus səs | **İşləyir** | Lavfi test şəkil/video və səs media ilə 512×512 və mono Opus testləri keçib |
 | YouTube canlı yükləmə (VM IP-dən) | **Sınanmayıb** | Bulud IP-də bot yoxlaması (`--cookies` tələb edir) |
 | Instagram canlı yükləmə / Highlights / Reposts | **Sınanmayıb** | `gallery-dl 1.32.23` extractor-ları mövcuddur; canlı sınaq üçün istifadəçi cookie-si tələb olunur |
 
 ```bash
-# v5.1.0 Web testləri (34 test; ffmpeg və unzip tələb olunur)
+# v5.1.0 Web testləri (37 test; ffmpeg və unzip tələb olunur)
 cd web && npm test
 
 # v3.0 Desktop testləri (5/5)

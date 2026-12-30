@@ -71,6 +71,15 @@
     btnWaStatus: document.getElementById("btn-wa-status"),
     waStatusProgress: document.getElementById("wa-status-progress"),
     waStatusResult: document.getElementById("wa-status-result"),
+    waStickerForm: document.getElementById("whatsapp-sticker-form"),
+    waStickerFile: document.getElementById("wa-sticker-file"),
+    waStickerKind: document.getElementById("wa-sticker-kind"),
+    btnWaSticker: document.getElementById("btn-wa-sticker"),
+    waStickerPreview: document.getElementById("wa-sticker-preview"),
+    waVoiceForm: document.getElementById("whatsapp-voice-form"),
+    waVoiceFile: document.getElementById("wa-voice-file"),
+    btnWaVoice: document.getElementById("btn-wa-voice"),
+    waVoiceResult: document.getElementById("wa-voice-result"),
     statTotal: document.getElementById("stat-total"),
     statActive: document.getElementById("stat-active"),
     statCompleted: document.getElementById("stat-completed"),
@@ -903,6 +912,85 @@
     }
   }
 
+  async function handleWhatsAppSticker(e) {
+    e.preventDefault();
+    const file = els.waStickerFile.files && els.waStickerFile.files[0];
+    if (!file) {
+      toast("Sticker üçün şəkil və ya qısa video seçin.", "err");
+      return;
+    }
+    els.btnWaSticker.disabled = true;
+    els.waStickerPreview.hidden = true;
+    els.waStickerPreview.textContent = "Sticker hazırlanır…";
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("kind", els.waStickerKind.value);
+      const res = await fetch("/api/whatsapp/sticker", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Sticker hazırlanmadı.");
+      els.waStickerPreview.textContent = "";
+      const media = document.createElement(data.animated ? "img" : "img");
+      media.src = data.downloadUrl;
+      media.alt = data.animated ? "Animasiyalı sticker önizləməsi" : "Statik sticker önizləməsi";
+      media.style.width = "min(256px, 100%)";
+      media.style.height = "256px";
+      media.style.objectFit = "contain";
+      const info = document.createElement("span");
+      info.textContent = `${data.fileName} — ${formatBytes(data.fileSize)}${data.fps ? ` · ${data.fps} FPS` : ""}`;
+      const link = document.createElement("a");
+      link.className = "btn btn-primary btn-sm";
+      link.href = data.downloadUrl;
+      link.textContent = "WebP endir";
+      els.waStickerPreview.appendChild(media);
+      els.waStickerPreview.appendChild(info);
+      els.waStickerPreview.appendChild(link);
+      els.waStickerPreview.hidden = false;
+      toast("Sticker hazırdır!", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      els.btnWaSticker.disabled = false;
+    }
+  }
+
+  async function handleWhatsAppVoice(e) {
+    e.preventDefault();
+    const file = els.waVoiceFile.files && els.waVoiceFile.files[0];
+    if (!file) {
+      toast("Səsli mesaj üçün audio və ya səsli video seçin.", "err");
+      return;
+    }
+    els.btnWaVoice.disabled = true;
+    els.waVoiceResult.hidden = true;
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/whatsapp/voice", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Səsli mesaj hazırlanmadı.");
+      els.waVoiceResult.textContent = "";
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.src = data.downloadUrl;
+      const info = document.createElement("span");
+      info.textContent = `${data.fileName} — ${formatBytes(data.fileSize)}`;
+      const link = document.createElement("a");
+      link.className = "btn btn-primary btn-sm";
+      link.href = data.downloadUrl;
+      link.textContent = "OGG endir";
+      els.waVoiceResult.appendChild(audio);
+      els.waVoiceResult.appendChild(info);
+      els.waVoiceResult.appendChild(link);
+      els.waVoiceResult.hidden = false;
+      toast("Səsli mesaj hazırdır!", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      els.btnWaVoice.disabled = false;
+    }
+  }
+
   // Event bindings
   const prefs = loadPrefs();
   applyTheme(prefs.theme || "dark");
@@ -1015,6 +1103,12 @@
   }
   if (els.waStatusForm) {
     els.waStatusForm.addEventListener("submit", handleWhatsAppStatus);
+  }
+  if (els.waStickerForm) {
+    els.waStickerForm.addEventListener("submit", handleWhatsAppSticker);
+  }
+  if (els.waVoiceForm) {
+    els.waVoiceForm.addEventListener("submit", handleWhatsAppVoice);
   }
 
   loadConfig();

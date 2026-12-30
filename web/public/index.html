@@ -312,6 +312,40 @@
           <div id="wa-status-progress" class="conv-result" hidden></div>
           <div id="wa-status-result" class="conv-result" hidden></div>
         </form>
+        <form id="whatsapp-sticker-form" class="url-form" novalidate>
+          <h3>Sticker</h3>
+          <div class="options-grid">
+            <label class="field">
+              <span>Şəkil, GIF və ya qısa video</span>
+              <input type="file" id="wa-sticker-file" class="input" accept="image/*,video/*,.gif" required>
+            </label>
+            <label class="field">
+              <span>Sticker növü</span>
+              <select id="wa-sticker-kind" class="input">
+                <option value="auto" selected>Avtomatik</option>
+                <option value="static">Statik</option>
+                <option value="animated">Animasiyalı</option>
+              </select>
+            </label>
+          </div>
+          <div class="action-row">
+            <button type="submit" class="btn btn-secondary" id="btn-wa-sticker">Sticker hazırla</button>
+          </div>
+          <div id="wa-sticker-preview" class="conv-result" hidden></div>
+        </form>
+        <form id="whatsapp-voice-form" class="url-form" novalidate>
+          <h3>Səsli mesaj</h3>
+          <div class="options-grid">
+            <label class="field">
+              <span>Audio və ya səsli video fayl</span>
+              <input type="file" id="wa-voice-file" class="input" accept="audio/*,video/*" required>
+            </label>
+          </div>
+          <div class="action-row">
+            <button type="submit" class="btn btn-secondary" id="btn-wa-voice">OGG/Opus hazırla</button>
+          </div>
+          <div id="wa-voice-result" class="conv-result" hidden></div>
+        </form>
       </div>
     </section>
 
