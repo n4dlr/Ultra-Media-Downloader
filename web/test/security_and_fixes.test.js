@@ -1,0 +1,190 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const http = require("node:http");
+
+const { buildDownloadArgs, parseProgressLine, escapeYtDlpTemplate } = require("../lib/core");
+const { JobManager } = require("../lib/jobs");
+const { server, validateRequestSecurity, isLoopbackBindHost } = require("../server");
+
+test("CSRF & DNS rebinding: Host, Origin, POST Content-Type, and loopback cookie flag", async () => {
+  assert.equal(isLoopbackBindHost("127.0.0.1"), true);
+  assert.equal(isLoopbackBindHost("localhost"), true);
+  assert.equal(isLoopbackBindHost("0.0.0.0"), false);
+  assert.equal(isLoopbackBindHost("192.168.1.5"), false);
+
+  // Unit checks
+  assert.equal(
+    validateRequestSecurity(
+      { method: "GET", headers: { host: "evil.com:3000" } },
+      { bindHost: "127.0.0.1", port: 3000 }
+    ).status,
+    403
+  );
+  assert.equal(
+    validateRequestSecurity(
+      { method: "POST", headers: { host: "127.0.0.1:3000", origin: "https://evil.com", "content-type": "application/json" } },
+      { bindHost: "127.0.0.1", port: 3000 }
+    ).status,
+    403
+  );
+  assert.equal(
+    validateRequestSecurity(
+      { method: "POST", headers: { host: "127.0.0.1:3000", "content-type": "text/plain" } },
+      { bindHost: "127.0.0.1", port: 3000 }
+    ).status,
+    415
+  );
+  assert.equal(
+    validateRequestSecurity(
+      {
+        method: "POST",
+        headers: {
+          host: "localhost:3000",
+          origin: "http://localhost:3000",
+          "content-type": "application/json; charset=utf-8",
+        },
+      },
+      { bindHost: "127.0.0.1", port: 3000 }
+    ).ok,
+    true
+  );
+
+  // Live HTTP server test
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = server.address().port;
+    const req = (opts) =>
+      new Promise((resolve, reject) => {
+        const r = http.request({ host: "127.0.0.1", port, ...opts }, (res) => {
+          res.resume();
+          res.on("end", () => resolve(res.statusCode));
+        });
+        r.on("error", reject);
+        if (opts.body) r.write(opts.body);
+        r.end();
+      });
+
+    assert.equal(await req({ path: "/api/health", method: "GET", headers: { Host: "rebind.evil:3000" } }), 403);
+    assert.equal(
+      await req({
+        path: "/api/info",
+        method: "POST",
+        headers: { Host: `127.0.0.1:${port}`, Origin: "http://evil.local", "Content-Type": "application/json" },
+        body: "{}",
+      }),
+      403
+    );
+    assert.equal(
+      await req({
+        path: "/api/info",
+        method: "POST",
+        headers: { Host: `127.0.0.1:${port}`, "Content-Type": "text/plain" },
+        body: "{}",
+      }),
+      415
+    );
+    assert.equal(
+      await req({ path: "/api/health", method: "GET", headers: { Host: `127.0.0.1:${port}` } }),
+      200
+    );
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Template injection: % in title, prefix, and outputDir is escaped as %%", () => {
+  assert.equal(escapeYtDlpTemplate("100% %(id)s"), "100%% %%(id)s");
+  const args = buildDownloadArgs({
+    url: "https://www.youtube.com/watch?v=abc",
+    format: "mp4",
+    quality: "720",
+    outputDir: "/tmp/100%folder",
+    title: "50% Off %(uploader)s",
+    prefix: "01% -",
+  });
+  const outIdx = args.indexOf("-o");
+  assert.ok(outIdx !== -1);
+  const template = args[outIdx + 1];
+  assert.ok(template.includes("100%%folder"));
+  assert.ok(template.includes("01%% -"));
+  assert.ok(template.includes("50%% Off %%(uploader)s"));
+  assert.ok(template.endsWith("[%(id)s].%(ext)s"));
+
+  const printIdx = args.indexOf("--print");
+  assert.ok(printIdx !== -1);
+  assert.equal(args[printIdx + 1], "after_move:__FINAL_FILE__:%(filepath)s");
+});
+
+test("Output file isolation: locateOutputFile never picks another parallel job's file", () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "yt-ultra-loc-"));
+  try {
+    const mgr = new JobManager(tmpRoot);
+    const otherFile = path.join(tmpRoot, "other_job.mp4");
+    fs.writeFileSync(otherFile, "other");
+
+    const workDir = path.join(tmpRoot, ".job-abc");
+    fs.mkdirSync(workDir, { recursive: true });
+
+    const jobEmpty = { id: "abc", dir: tmpRoot, workDir, filePath: "", finalFilePath: "" };
+    assert.equal(mgr.locateOutputFile(jobEmpty), "");
+
+    const parsed = parseProgressLine("__FINAL_FILE__:/tmp/some/final.mp4");
+    assert.deepEqual(parsed, { type: "file", filePath: "/tmp/some/final.mp4", final: true });
+
+    const realOut = path.join(workDir, "mine.mp4");
+    fs.writeFileSync(realOut, "mine");
+    assert.equal(mgr.locateOutputFile(jobEmpty), realOut);
+    const moved = mgr.moveFromWorkDir(jobEmpty, realOut);
+    assert.equal(moved, path.join(tmpRoot, "mine.mp4"));
+    assert.equal(fs.existsSync(workDir), false);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("Windows pause: marks job paused (not cancelled) and resumes from queued/.part", () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "yt-ultra-winpause-"));
+  try {
+    const mgr = new JobManager(tmpRoot, { platform: "win32" });
+    let killedWith = null;
+    const fakeChild = {
+      kill(sig) {
+        killedWith = sig;
+      },
+    };
+    const job = {
+      id: "win1",
+      status: "downloading",
+      speed: "1MB/s",
+      eta: "00:10",
+      dir: tmpRoot,
+      workDir: path.join(tmpRoot, ".job-win1"),
+    };
+    mgr.jobs.set(job.id, job);
+    mgr.processes.set(job.id, fakeChild);
+
+    assert.equal(mgr.pauseJob(job.id), true);
+    assert.equal(killedWith, "SIGTERM");
+    assert.equal(job.status, "paused");
+    assert.equal(job.speed, "Pauzada");
+
+    // Simulate process exiting after SIGTERM
+    mgr.processes.delete(job.id);
+
+    // Resume without live process re-queues so --continue resumes .part
+    let pumped = false;
+    mgr.pump = () => {
+      pumped = true;
+    };
+    assert.equal(mgr.resumeJob(job.id), true);
+    assert.equal(job.status, "queued");
+    assert.equal(pumped, true);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

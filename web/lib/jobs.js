@@ -38,7 +38,8 @@ function checkBinary(name, args = ["--version"]) {
 }
 
 class JobManager {
-  constructor(downloadRoot = DEFAULT_DOWNLOAD_ROOT) {
+  constructor(downloadRoot = DEFAULT_DOWNLOAD_ROOT, opts = {}) {
+    this.platform = opts.platform || process.platform;
     this.downloadRoot = downloadRoot;
     try {
       fs.mkdirSync(this.downloadRoot, { recursive: true });
@@ -240,13 +241,17 @@ class JobManager {
     job.error = "";
     job.speed = "";
     job.eta = "";
+    if (!job.workDir) {
+      job.workDir = path.join(job.dir, `.job-${job.id}`);
+    }
+    fs.mkdirSync(job.workDir, { recursive: true });
     this.emitJob(job);
 
     const args = core.buildDownloadArgs({
       url: job.url,
       format: job.format,
       quality: job.quality,
-      outputDir: job.dir,
+      outputDir: job.workDir,
       title: job.title,
       prefix: job.prefix || "",
     });
@@ -282,6 +287,9 @@ class JobManager {
           job.eta = parsed.eta;
           this.emitJob(job);
         } else if (parsed.type === "file") {
+          if (parsed.final) {
+            job.finalFilePath = parsed.filePath;
+          }
           job.filePath = parsed.filePath;
         }
       }
@@ -295,7 +303,12 @@ class JobManager {
 
     child.on("close", (code, signal) => {
       this.processes.delete(job.id);
+      if (job.status === "paused") {
+        this.emitJob(job);
+        return;
+      }
       if (job.status === "cancelled") {
+        this.cleanupWorkDir(job);
         job.finishedAt = Date.now();
         this.emitJob(job);
         this.pump();
@@ -305,9 +318,10 @@ class JobManager {
       if (code === 0) {
         const finalFile = this.locateOutputFile(job);
         if (finalFile) {
-          const stat = fs.statSync(finalFile);
-          job.filePath = finalFile;
-          job.fileName = path.basename(finalFile);
+          const movedFile = this.moveFromWorkDir(job, finalFile);
+          const stat = fs.statSync(movedFile);
+          job.filePath = movedFile;
+          job.fileName = path.basename(movedFile);
           job.fileSize = stat.size;
           job.percent = 100;
           job.speed = "";
@@ -328,15 +342,54 @@ class JobManager {
     });
   }
 
+  cleanupWorkDir(job) {
+    if (!job.workDir) return;
+    try {
+      fs.rmSync(job.workDir, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  moveFromWorkDir(job, filePath) {
+    if (!job.workDir || !filePath.startsWith(job.workDir + path.sep)) {
+      return filePath;
+    }
+    const baseName = path.basename(filePath);
+    let destPath = path.join(job.dir, baseName);
+    if (fs.existsSync(destPath)) {
+      const ext = path.extname(baseName);
+      const stem = path.basename(baseName, ext);
+      destPath = path.join(job.dir, `${stem} (${job.id.slice(0, 4)})${ext}`);
+    }
+    try {
+      fs.renameSync(filePath, destPath);
+    } catch {
+      fs.copyFileSync(filePath, destPath);
+      fs.unlinkSync(filePath);
+    }
+    this.cleanupWorkDir(job);
+    return destPath;
+  }
+
   locateOutputFile(job) {
-    if (job.filePath && fs.existsSync(job.filePath) && !job.filePath.endsWith(".part")) {
-      return job.filePath;
+    for (const candidate of [job.finalFilePath, job.filePath]) {
+      if (candidate && fs.existsSync(candidate) && !candidate.endsWith(".part") && !candidate.endsWith(".ytdl")) {
+        try {
+          if (fs.statSync(candidate).isFile()) return candidate;
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    if (!job.workDir || !fs.existsSync(job.workDir)) {
+      return "";
     }
     try {
       const files = fs
-        .readdirSync(job.dir)
+        .readdirSync(job.workDir)
         .filter((f) => !f.endsWith(".part") && !f.endsWith(".ytdl"))
-        .map((f) => path.join(job.dir, f))
+        .map((f) => path.join(job.workDir, f))
         .filter((p) => fs.statSync(p).isFile());
       if (!files.length) return "";
       files.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
@@ -351,9 +404,15 @@ class JobManager {
     if (!job || job.status !== "downloading") return false;
     const child = this.processes.get(id);
     if (!child) return false;
-    if (process.platform === "win32") {
-      job.status = "cancelled";
-      child.kill("SIGTERM");
+    if (this.platform === "win32") {
+      job.status = "paused";
+      job.speed = "Pauzada";
+      job.eta = "";
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        /* ignore */
+      }
     } else {
       try {
         child.kill("SIGSTOP");
@@ -384,6 +443,13 @@ class JobManager {
           return false;
         }
       }
+      // Windows (or exited process): re-queue to resume from .part via --continue
+      job.status = "queued";
+      job.speed = "";
+      job.eta = "";
+      this.emitJob(job);
+      this.pump();
+      return true;
     }
     if (job.status === "cancelled" || job.status === "error") {
       job.status = "queued";

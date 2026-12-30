@@ -116,11 +116,17 @@ function resolveOutputDir(rawDir, fallbackDir = path.join(os.homedir(), "Downloa
   return { ok: true, dir: path.resolve(expanded) };
 }
 
+function escapeYtDlpTemplate(value) {
+  return String(value || "").replace(/%/g, "%%");
+}
+
 function buildDownloadArgs({ url, format, quality, outputDir, title, prefix = "" }) {
   const opts = normalizeOptions({ format, quality });
-  const safeBase = sanitizeFilename(title, "%(title).120B");
-  const safePrefix = prefix ? sanitizeFilename(prefix, "").trim() + " " : "";
-  const template = path.join(outputDir, `${safePrefix}${safeBase} [%(id)s].%(ext)s`);
+  const sanitizedTitle = title ? sanitizeFilename(title, "") : "";
+  const safeBase = sanitizedTitle ? escapeYtDlpTemplate(sanitizedTitle) : "%(title).120B";
+  const safePrefix = prefix ? escapeYtDlpTemplate(sanitizeFilename(prefix, "").trim()) + " " : "";
+  const safeDir = escapeYtDlpTemplate(outputDir);
+  const template = path.join(safeDir, `${safePrefix}${safeBase} [%(id)s].%(ext)s`);
 
   const args = [
     "--newline",
@@ -129,6 +135,8 @@ function buildDownloadArgs({ url, format, quality, outputDir, title, prefix = ""
     "--continue",
     "--no-overwrites",
     "--no-playlist",
+    "--print",
+    "after_move:__FINAL_FILE__:%(filepath)s",
     "-o",
     template,
   ];
@@ -211,6 +219,10 @@ function formatDuration(seconds) {
 function parseProgressLine(line) {
   if (typeof line !== "string") return null;
   const trimmed = line.trim();
+  if (trimmed.startsWith("__FINAL_FILE__:")) {
+    const filePath = trimmed.slice("__FINAL_FILE__:".length).trim();
+    if (filePath) return { type: "file", filePath, final: true };
+  }
   const m = trimmed.match(PROGRESS_RE);
   if (m) {
     return {
@@ -257,6 +269,7 @@ module.exports = {
   validateYouTubeUrl,
   normalizeOptions,
   sanitizeFilename,
+  escapeYtDlpTemplate,
   resolveOutputDir,
   buildFetchArgs,
   buildDownloadArgs,

@@ -12,6 +12,66 @@ const PORT = Number.parseInt(process.env.PORT, 10) || 3000;
 const HOST = process.env.HOST || "127.0.0.1";
 const PUBLIC_DIR = path.join(__dirname, "public");
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+
+function isLoopbackBindHost(bindHost = HOST) {
+  return LOOPBACK_HOSTS.has(String(bindHost || "").trim().toLowerCase());
+}
+
+const COOKIE_FEATURES_ENABLED = isLoopbackBindHost(HOST);
+
+function validateRequestSecurity(req, { bindHost = HOST, port = PORT, pathname = "/" } = {}) {
+  const rawHost = String(req.headers.host || "").trim().toLowerCase();
+  if (!rawHost) {
+    return { ok: false, status: 403, error: "Host başlığı tələb olunur." };
+  }
+
+  const loopback = isLoopbackBindHost(bindHost);
+  const allowedLoopback = new Set([
+    `127.0.0.1:${port}`,
+    `localhost:${port}`,
+    `[::1]:${port}`,
+  ]);
+
+  if (loopback && !allowedLoopback.has(rawHost)) {
+    return { ok: false, status: 403, error: "İcazəsiz Host başlığı (DNS rebinding qoruması)." };
+  }
+
+  const originHeader = req.headers.origin;
+  if (originHeader !== undefined) {
+    let originUrl;
+    try {
+      originUrl = new URL(String(originHeader));
+    } catch {
+      return { ok: false, status: 403, error: "Yanlış Origin başlığı." };
+    }
+    if (originUrl.protocol !== "http:" && originUrl.protocol !== "https:") {
+      return { ok: false, status: 403, error: "İcazəsiz Origin protokolu." };
+    }
+    const originHost = originUrl.host.toLowerCase();
+    if (loopback ? !allowedLoopback.has(originHost) : originHost !== rawHost) {
+      return { ok: false, status: 403, error: "Xarici Origin bloklandı (CSRF qoruması)." };
+    }
+  }
+
+  const method = String(req.method || "GET").toUpperCase();
+  if (method === "POST") {
+    const ct = String(req.headers["content-type"] || "")
+      .toLowerCase()
+      .split(";")[0]
+      .trim();
+    const allowMultipart = pathname === "/api/convert" && ct === "multipart/form-data";
+    if (!allowMultipart && ct !== "application/json") {
+      return {
+        ok: false,
+        status: 415,
+        error: "POST sorğuları üçün Content-Type: application/json tələb olunur.",
+      };
+    }
+  }
+
+  return { ok: true };
+}
 
 const manager = new JobManager();
 
@@ -340,7 +400,18 @@ async function handleApi(req, res, urlObj) {
 
 const server = http.createServer(async (req, res) => {
   try {
-    const urlObj = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    const addr = server.address();
+    const activePort = addr && typeof addr === "object" && addr.port ? addr.port : PORT;
+    const urlObj = new URL(req.url || "/", `http://127.0.0.1:${activePort}`);
+    const sec = validateRequestSecurity(req, {
+      bindHost: HOST,
+      port: activePort,
+      pathname: urlObj.pathname,
+    });
+    if (!sec.ok) {
+      sendJson(res, sec.status, { error: sec.error });
+      return;
+    }
     if (urlObj.pathname.startsWith("/api/")) {
       await handleApi(req, res, urlObj);
       return;
@@ -361,4 +432,10 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, manager };
+module.exports = {
+  server,
+  manager,
+  isLoopbackBindHost,
+  validateRequestSecurity,
+  COOKIE_FEATURES_ENABLED,
+};
