@@ -2,6 +2,7 @@
 
 const os = require("node:os");
 const path = require("node:path");
+const fs = require("node:fs");
 
 const ALLOWED_HOSTS = new Set([
   "youtube.com",
@@ -14,6 +15,16 @@ const ALLOWED_HOSTS = new Set([
 const ALLOWED_FORMATS = new Set(["mp4", "mp3", "wav"]);
 const ALLOWED_QUALITIES = new Set(["best", "1080", "720", "480", "360"]);
 const MAX_CONCURRENCY = 200;
+
+function getDefaultDownloadRoot(homeDir = os.homedir()) {
+  const legacyDir = path.join(homeDir, "Downloads", "YouTube Ultra");
+  try {
+    if (fs.statSync(legacyDir).isDirectory()) return legacyDir;
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  return path.join(homeDir, "Downloads", "Ultra Media Downloader");
+}
 
 const PROGRESS_RE =
   /\[download\]\s+(\d+(?:\.\d+)?)%\s+of\s+~?([^\s]+)(?:\s+at\s+([^\s]+))?(?:\s+ETA\s+([^\s]+))?/i;
@@ -107,7 +118,7 @@ function buildFetchArgs(url) {
   ];
 }
 
-function resolveOutputDir(rawDir, fallbackDir = path.join(os.homedir(), "Downloads", "YouTube Ultra")) {
+function resolveOutputDir(rawDir, fallbackDir = getDefaultDownloadRoot()) {
   if (typeof rawDir !== "string" || !rawDir.trim()) {
     return { ok: true, dir: path.resolve(fallbackDir) };
   }
@@ -280,6 +291,7 @@ module.exports = {
   normalizeOptions,
   sanitizeFilename,
   escapeYtDlpTemplate,
+  getDefaultDownloadRoot,
   resolveOutputDir,
   buildFetchArgs,
   buildDownloadArgs,

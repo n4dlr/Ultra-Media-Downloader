@@ -1,13 +1,13 @@
 <div align="center">
 
-# 🎬 Ultra Media Downloader — YouTube, TikTok & Instagram (v5.0)
+# 🎬 Ultra Media Downloader — YouTube, TikTok & Instagram (v5.1.0)
 
 **YouTube, TikTok və Instagram video, karusel, profil şəkli (DP), highlight və repostlarını MP4, MP3, WAV və ya ZIP64 kimi — birbaşa hədəf qovluğa, maksimum nəzarətlə yüklə.**
 
-![Version](https://img.shields.io/badge/version-v5.0_Web_%2B_v3.0_Desktop-ef4444?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-v5.1.0_Web_%2B_v3.0_Desktop-ef4444?style=for-the-badge)
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=node.js&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/npm_dependencies-0-38bdf8?style=for-the-badge)
-![Tests](https://img.shields.io/badge/tests-28%2F28_PASS-10b981?style=for-the-badge)
+![Tests](https://img.shields.io/badge/tests-34_Node_%2B_5_Python-informational?style=for-the-badge)
 ![Python](https://img.shields.io/badge/Python-3.10%2B_Tkinter-3776ab?style=for-the-badge&logo=python&logoColor=white)
 
 </div>
@@ -16,9 +16,9 @@
 
 ## ✨ Niyə bu layihə?
 
-İki versiya bir repoda — müasir çoxplatformalı **brauzer interfeysi (`v5.0 Web`)** və klassik **masaüstü proqram (`v3.0 Desktop`, yalnız YouTube)**:
+İki versiya bir repoda — müasir çoxplatformalı **brauzer interfeysi (`v5.1.0 Web`)** və klassik **masaüstü proqram (`v3.0 Desktop`, yalnız YouTube)**:
 
-| Xüsusiyyət | 🌐 v5.0 Web (`web/`) | 🖥️ v3.0 Desktop (`.py`) |
+| Xüsusiyyət | 🌐 v5.1.0 Web (`web/`) | 🖥️ v3.0 Desktop (`.py`) |
 |---|---|---|
 | **Platformalar** | **YouTube, TikTok, Instagram** | Yalnız YouTube |
 | **Texnologiya** | Node.js 18+ + HTML/CSS/JS | Python 3.10+ + Tkinter |
@@ -60,7 +60,7 @@ npm start     # http://127.0.0.1:3000
 
 ---
 
-## 🌟 v5.0 Web — İmkanlar
+## 🌟 v5.1.0 Web — İmkanlar
 
 ### 1. Çoxplatformalı dəstək
 - **YouTube:** Tək video və playlist (`youtube.com`, `youtu.be`, `music.youtube.com`), `01 -`, `02 -` ardıcıl nömrələmə, dinamik `Maks` paralellik (maks. 200).
@@ -111,7 +111,7 @@ npm start     # http://127.0.0.1:3000
 
 ## 📋 Tələblər
 
-| Alət | v5.0 Web | v3.0 Desktop | Qeyd |
+| Alət | v5.1.0 Web | v3.0 Desktop | Qeyd |
 |---|---|---|---|
 | **Node.js 18+** | Lazımdır | Xeyr | Daxili `node:http`, `node:test`, `node:child_process`, `fs.statfsSync` |
 | **`yt-dlp`** | Lazımdır | Avtomatik endirilir | Video/Playlist/Reel/MP3 üçün (`web/bin/yt-dlp` və ya sistem) |
@@ -135,17 +135,18 @@ npm start     # http://127.0.0.1:3000
 
 | Funksiya | Vəziyyət | Qeyd |
 |---|---|---|
-| Unit və inteqrasiya testləri (`cd web && npm test`) | **İşləyir (28/28)** | Şəbəkəsiz JSON fixture-lər, CSRF, ZIP64 (`unzip -t`), `ffmpeg` MP3, Windows pauza |
+| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **34 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
 | Python desktop testləri | **İşləyir (5/5)** | `python3 -m unittest discover -s tests -v` |
 | `yt-dlp` TikTok profil siyahısı (`--simulate`) | **İşləyir** | `yt-dlp 2026.12.12` ilə sınanıb (`tiktok:effect/sound/tag` upstream broken) |
 | `gallery-dl` TikTok DP & repostlar (`--simulate`) | **İşləyir** | `gallery-dl 1.32.23` ilə sınanıb |
+| TikTok məxfilik statusu sahəsi (canlı cavab) | **Sınanmayıb** | Bu mühitdə `yt-dlp` / `gallery-dl` yoxdur; status naməlumdursa qoruma yükləməni dayandırır |
 | Lokal MP4 → MP3 (`ffmpeg 6.1.1`) | **İşləyir** | Səsli video çevirməsi və səssiz videoda aydın xəta sınanıb |
 | Axınlı ZIP64 ixracı (`unzip -t`) | **İşləyir** | Standart və ZIP64 rejimində `unzip -t` keçib |
 | YouTube canlı yükləmə (VM IP-dən) | **Sınanmayıb** | Bulud IP-də bot yoxlaması (`--cookies` tələb edir) |
 | Instagram canlı yükləmə / Highlights / Reposts | **Sınanmayıb** | `gallery-dl 1.32.23` extractor-ları mövcuddur; canlı sınaq üçün istifadəçi cookie-si tələb olunur |
 
 ```bash
-# v5.0 Web testləri (28/28)
+# v5.1.0 Web testləri (34 test; ffmpeg və unzip tələb olunur)
 cd web && npm test
 
 # v3.0 Desktop testləri (5/5)
@@ -160,7 +161,7 @@ python3 -m unittest discover -s tests -v
 Youtube-PlayList-Installer/
 ├── setup.sh / start.sh                  # Linux & macOS setup və başlatma
 ├── setup.bat / start.bat                # Windows setup və başlatma
-├── web/                                 # v5.0 Web (Node.js + HTML/CSS/JS)
+├── web/                                 # v5.1.0 Web (Node.js + HTML/CSS/JS)
 │   ├── server.js                        # HTTP, CSRF/Host guard, SSE, API ucları
 │   ├── lib/
 │   │   ├── core.js                      # YouTube validator, şablon escape, parser

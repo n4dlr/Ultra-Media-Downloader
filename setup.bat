@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title YouTube to MP3/MP4 ^& Playlist Installer - Setup
+title Ultra Media Downloader - Setup
 
 set "ROOT=%~dp0"
 set "WEB_DIR=%ROOT%web"
@@ -8,7 +8,7 @@ set "BIN_DIR=%WEB_DIR%\bin"
 set "PATH=%BIN_DIR%;%PATH%"
 set "MISSING=0"
 
-echo === YouTube to MP3/MP4 ^& Playlist Installer - Setup ===
+echo === Ultra Media Downloader - Setup ===
 echo.
 
 where node >nul 2>&1

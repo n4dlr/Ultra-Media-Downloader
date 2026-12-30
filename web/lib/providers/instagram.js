@@ -2,14 +2,14 @@
 
 const path = require("node:path");
 const core = require("../core");
+const common = require("./common");
 const {
   resolveYtDlp,
   resolveGalleryDl,
   validatePlatformUrl,
-  spawnCollect,
   buildCookieArgs,
   classifyError,
-} = require("./common");
+} = common;
 
 const ALLOWED_HOSTS = new Set([
   "instagram.com",
@@ -95,6 +95,15 @@ function checkInstagramPrivacy(meta) {
     return { known: true, isPrivate: false };
   }
   return { known: false, isPrivate: null };
+}
+
+function assertInstagramPublic(privacy) {
+  if (!privacy.known) {
+    throw new Error("Hesabın açıq/gizli statusu müəyyən edilə bilmədi. Yükləmə dayandırıldı.");
+  }
+  if (privacy.isPrivate) {
+    throw new Error("Bu hesab gizlidir. Yalnız açıq hesablar dəstəklənir.");
+  }
 }
 
 function parseGalleryDlJson(stdout) {
@@ -237,7 +246,7 @@ async function list(rawUrl, options = {}) {
   // Enforce public-account check for profile-level operations
   if (username && ["profile", "posts", "avatar", "highlights", "reposts"].includes(type)) {
     const infoArgs = ["--simulate", "-j", "--sleep-request", "1.5-3.0", ...cookieArgs, "--", `https://www.instagram.com/${username}/info/`];
-    const infoRes = await spawnCollect(resolveGalleryDl(), infoArgs, { idleTimeoutMs: 60000 });
+    const infoRes = await common.spawnCollect(resolveGalleryDl(), infoArgs, { idleTimeoutMs: 60000 });
     if (infoRes.code !== 0 && !infoRes.stdout.trim()) {
       const classified = classifyError(infoRes.stderr);
       throw new Error(classified.message || "Instagram profil statusu yoxlanılmadı. Cookie tələb oluna bilər.");
@@ -281,7 +290,7 @@ async function list(rawUrl, options = {}) {
     }
     listArgs.push("--", targetUrl);
 
-    const listRes = await spawnCollect(resolveGalleryDl(), listArgs, { idleTimeoutMs: 120000 });
+    const listRes = await common.spawnCollect(resolveGalleryDl(), listArgs, { idleTimeoutMs: 120000 });
     if (listRes.code !== 0 && !listRes.stdout.trim()) {
       const classified = classifyError(listRes.stderr);
       throw new Error(classified.message || listRes.stderr.split(/\r?\n/).filter(Boolean).pop() || "Instagram məlumatı alınmadı.");
@@ -301,8 +310,17 @@ async function list(rawUrl, options = {}) {
 
   // Single reel / post / highlight
   if (type === "reel") {
+    const privacyArgs = ["--simulate", "-j", "--sleep-request", "1.5-3.0", ...cookieArgs, "--", check.url];
+    const privacyRes = await common.spawnCollect(resolveGalleryDl(), privacyArgs, { idleTimeoutMs: 120000 });
+    if (privacyRes.code !== 0 && !privacyRes.stdout.trim()) {
+      const classified = classifyError(privacyRes.stderr);
+      throw new Error(classified.message || "Instagram hesabının statusu yoxlanılmadı. Yükləmə dayandırıldı.");
+    }
+    const privacyParsed = parseInstagramGalleryDlEntries(privacyRes.stdout, check.url, type);
+    assertInstagramPublic(privacyParsed.privacy);
+
     const args = ["--dump-single-json", "--no-warnings", ...cookieArgs, "--", check.url];
-    const res = await spawnCollect(resolveYtDlp(), args, { idleTimeoutMs: 90000 });
+    const res = await common.spawnCollect(resolveYtDlp(), args, { idleTimeoutMs: 90000 });
     if (res.code !== 0 && !res.stdout.trim()) {
       const classified = classifyError(res.stderr);
       throw new Error(classified.message || res.stderr.split(/\r?\n/).filter(Boolean).pop() || "Instagram Reel məlumatı alınmadı.");
@@ -331,15 +349,13 @@ async function list(rawUrl, options = {}) {
 
   // Post / carousel / highlight via gallery-dl
   const args = ["--simulate", "-j", "--sleep-request", "1.5-3.0", ...cookieArgs, "--", check.url];
-  const res = await spawnCollect(resolveGalleryDl(), args, { idleTimeoutMs: 120000 });
+  const res = await common.spawnCollect(resolveGalleryDl(), args, { idleTimeoutMs: 120000 });
   if (res.code !== 0 && !res.stdout.trim()) {
     const classified = classifyError(res.stderr);
     throw new Error(classified.message || res.stderr.split(/\r?\n/).filter(Boolean).pop() || "Instagram post məlumatı alınmadı.");
   }
   const parsed = parseInstagramGalleryDlEntries(res.stdout, check.url, type);
-  if (parsed.privacy.known && parsed.privacy.isPrivate) {
-    throw new Error("Bu hesab gizlidir. Yalnız açıq hesablar dəstəklənir.");
-  }
+  assertInstagramPublic(parsed.privacy);
   return {
     platform: "instagram",
     type,
@@ -432,7 +448,12 @@ module.exports = {
   detectType,
   extractUsername,
   checkInstagramPrivacy,
+  assertInstagramPublic,
   parseInstagramGalleryDlEntries,
+  async assertPublicItem(item, options = {}) {
+    const url = typeof item === "string" ? item : item && item.url;
+    await list(url, options);
+  },
   list,
   buildDownload,
   parseProgress,

@@ -582,7 +582,7 @@ p { margin: 0; }
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 
-/* === v5.0 Multi-Platform Additions === */
+/* === Multi-Platform Additions === */
 .mode-tabs {
   display: flex;
   gap: 8px;

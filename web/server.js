@@ -10,6 +10,7 @@ const providers = require("./lib/providers");
 const converter = require("./lib/converter");
 const { resolveYtDlp, resolveGalleryDl } = require("./lib/providers/common");
 const { JobManager, checkBinary } = require("./lib/jobs");
+const { version } = require("./package.json");
 
 const PORT = Number.parseInt(process.env.PORT, 10) || 3000;
 const HOST = process.env.HOST || "127.0.0.1";
@@ -245,10 +246,10 @@ async function handleApi(req, res, urlObj) {
     sendJson(res, 200, {
       downloadRoot: manager.downloadRoot,
       presets: {
-        downloads: path.join(home, "Downloads", "YouTube Ultra"),
-        desktop: path.join(home, "Desktop", "YouTube Ultra"),
-        music: path.join(home, "Music", "YouTube Ultra"),
-        videos: path.join(home, "Videos", "YouTube Ultra"),
+        downloads: core.getDefaultDownloadRoot(home),
+        desktop: path.join(home, "Desktop", "Ultra Media Downloader"),
+        music: path.join(home, "Music", "Ultra Media Downloader"),
+        videos: path.join(home, "Videos", "Ultra Media Downloader"),
       },
     });
     return;
@@ -372,6 +373,17 @@ async function handleApi(req, res, urlObj) {
     const opts = { ...(body.options || {}) };
     if (body.platform) opts.platform = body.platform;
     if (body.zip !== undefined) opts.zip = Boolean(body.zip);
+    try {
+      for (const item of items) {
+        const provider = providers.resolveProvider(item && item.url);
+        if (provider && (provider.id === "tiktok" || provider.id === "instagram")) {
+          await provider.assertPublicItem(item, opts);
+        }
+      }
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || "Hesabın statusu yoxlanılmadı. Yükləmə dayandırıldı." });
+      return;
+    }
     const created = manager.enqueue(items, opts);
     if (created && created.error) {
       sendJson(res, 400, { error: created.error });
@@ -555,7 +567,7 @@ const server = http.createServer(async (req, res) => {
 
 if (require.main === module) {
   server.listen(PORT, HOST, () => {
-    console.log(`YouTube Ultra Downloader v4.0 işləyir: http://${HOST}:${PORT}`);
+    console.log(`Ultra Media Downloader v${version} işləyir: http://${HOST}:${PORT}`);
   });
 }
 

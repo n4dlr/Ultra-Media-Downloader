@@ -6,7 +6,7 @@ WEB_DIR="$ROOT_DIR/web"
 BIN_DIR="$WEB_DIR/bin"
 export PATH="$BIN_DIR:$PATH"
 
-echo "=== YouTube to MP3/MP4 & Playlist Installer — Setup ==="
+echo "=== Ultra Media Downloader — Setup ==="
 
 MISSING=0
 

@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title YouTube to MP3/MP4 ^& Playlist Installer
+title Ultra Media Downloader
 
 set "ROOT=%~dp0"
 set "WEB_DIR=%ROOT%web"
@@ -16,7 +16,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo === YouTube to MP3/MP4 ^& Playlist Installer ===
+echo === Ultra Media Downloader ===
 echo Server unvani: http://%HOST%:%PORT%
 echo Dayandirmaq ucun: Ctrl+C
 echo.

@@ -2,8 +2,12 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
 const {
+  getDefaultDownloadRoot,
   validateYouTubeUrl,
   normalizeOptions,
   sanitizeFilename,
@@ -15,6 +19,21 @@ const {
   parseProgressLine,
   getMimeType,
 } = require("../lib/core");
+
+test("default download folder uses the new name and preserves an existing legacy folder", () => {
+  const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "ultra-media-home-"));
+  try {
+    const downloadsDir = path.join(homeDir, "Downloads");
+    const newDir = path.join(downloadsDir, "Ultra Media Downloader");
+    assert.equal(getDefaultDownloadRoot(homeDir), newDir);
+
+    const legacyDir = path.join(downloadsDir, "YouTube Ultra");
+    fs.mkdirSync(legacyDir, { recursive: true });
+    assert.equal(getDefaultDownloadRoot(homeDir), legacyDir);
+  } finally {
+    fs.rmSync(homeDir, { recursive: true, force: true });
+  }
+});
 
 test("validateYouTubeUrl accepts valid YouTube hosts", () => {
   const validUrls = [

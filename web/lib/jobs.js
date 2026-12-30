@@ -10,7 +10,7 @@ const providers = require("./providers");
 const { resolveYtDlp, checkDiskSpace, classifyError } = require("./providers/common");
 const zip = require("./zip");
 
-const DEFAULT_DOWNLOAD_ROOT = path.join(os.homedir(), "Downloads", "YouTube Ultra");
+const DEFAULT_DOWNLOAD_ROOT = core.getDefaultDownloadRoot();
 const FILE_TTL_MS = 30 * 60 * 1000; // 30 minutes (for cleanup of stale queue entries)
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 

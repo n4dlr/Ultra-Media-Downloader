@@ -9,7 +9,8 @@ const http = require("node:http");
 
 const { buildDownloadArgs, parseProgressLine, escapeYtDlpTemplate } = require("../lib/core");
 const { JobManager } = require("../lib/jobs");
-const { server, validateRequestSecurity, isLoopbackBindHost } = require("../server");
+const { server, manager, validateRequestSecurity, isLoopbackBindHost } = require("../server");
+const tiktok = require("../lib/providers/tiktok");
 
 test("CSRF & DNS rebinding: Host, Origin, POST Content-Type, and loopback cookie flag", async () => {
   assert.equal(isLoopbackBindHost("127.0.0.1"), true);
@@ -93,6 +94,65 @@ test("CSRF & DNS rebinding: Host, Origin, POST Content-Type, and loopback cookie
       200
     );
   } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("POST /api/jobs accepts public accounts and rejects private or unknown status", async () => {
+  const originalCheck = tiktok.assertPublicItem;
+  const originalEnqueue = manager.enqueue;
+  let enqueueCount = 0;
+  tiktok.assertPublicItem = async (item) => {
+    if (item.url.includes("@private/")) {
+      throw new Error("Bu hesab gizlidir. Yalnız açıq hesablar dəstəklənir.");
+    }
+    if (item.url.includes("@unknown/")) {
+      throw new Error("TikTok hesabının statusu müəyyən edilə bilmədi. Yükləmə dayandırıldı.");
+    }
+  };
+  manager.enqueue = () => {
+    enqueueCount += 1;
+    return [{ id: "stub-job" }];
+  };
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = server.address().port;
+    const request = (account) => new Promise((resolve, reject) => {
+      const body = JSON.stringify({ items: [{ url: `https://www.tiktok.com/@${account}/video/123` }] });
+      const req = http.request(
+        {
+          host: "127.0.0.1",
+          port,
+          path: "/api/jobs",
+          method: "POST",
+          headers: {
+            Host: `127.0.0.1:${port}`,
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(body),
+          },
+        },
+        (res) => {
+          const chunks = [];
+          res.on("data", (chunk) => chunks.push(chunk));
+          res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString("utf8") }));
+        }
+      );
+      req.on("error", reject);
+      req.end(body);
+    });
+
+    const publicResponse = await request("public");
+    const privateResponse = await request("private");
+    const unknownResponse = await request("unknown");
+    assert.equal(publicResponse.status, 201);
+    assert.equal(privateResponse.status, 400);
+    assert.match(privateResponse.body, /hesab gizlidir/i);
+    assert.equal(unknownResponse.status, 400);
+    assert.match(unknownResponse.body, /statusu müəyyən edilə bilmədi/i);
+    assert.equal(enqueueCount, 1);
+  } finally {
+    tiktok.assertPublicItem = originalCheck;
+    manager.enqueue = originalEnqueue;
     await new Promise((resolve) => server.close(resolve));
   }
 });
