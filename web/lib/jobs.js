@@ -8,6 +8,7 @@ const path = require("node:path");
 const core = require("./core");
 const providers = require("./providers");
 const { resolveYtDlp, checkDiskSpace, classifyError } = require("./providers/common");
+const zip = require("./zip");
 
 const DEFAULT_DOWNLOAD_ROOT = path.join(os.homedir(), "Downloads", "YouTube Ultra");
 const FILE_TTL_MS = 30 * 60 * 1000; // 30 minutes (for cleanup of stale queue entries)
@@ -39,6 +40,7 @@ class JobManager {
       fs.mkdirSync(this.downloadRoot, { recursive: true });
     }
     this.jobs = new Map();
+    this.batches = new Map();
     this.processes = new Map();
     this.concurrency = 2;
     this.sseClients = new Set();
@@ -113,6 +115,21 @@ class JobManager {
     };
   }
 
+  serializeBatch(batch) {
+    return {
+      id: batch.id,
+      platform: batch.platform,
+      zipName: batch.zipName,
+      status: batch.status,
+      total: batch.jobIds.length,
+      readyCount: batch.readyCount,
+      errorCount: batch.errorCount,
+      summary: batch.summary,
+      error: batch.error,
+      createdAt: batch.createdAt,
+    };
+  }
+
   getSnapshot() {
     const jobs = Array.from(this.jobs.values())
       .sort((a, b) => b.createdAt - a.createdAt)
@@ -128,12 +145,17 @@ class JobManager {
         )
       : 0;
 
+    const batches = Array.from(this.batches.values())
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((b) => this.serializeBatch(b));
+
     return {
       concurrency: this.concurrency,
       downloadRoot: this.downloadRoot,
       queuePausedReason: this.queuePausedReason || "",
       stats: { total, completed, failed, active, avgPercent },
       jobs,
+      batches,
     };
   }
 
@@ -175,6 +197,10 @@ class JobManager {
     const baseTime = Date.now();
     const archiveDir = path.join(this.downloadRoot, ".archives");
 
+    const wantsZip = Boolean(options.zip);
+    const batchId = wantsZip ? crypto.randomBytes(6).toString("hex") : "";
+    const batchJobIds = [];
+
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const check = providers.validateAnyUrl(item.url);
@@ -199,11 +225,13 @@ class JobManager {
 
       const job = {
         id,
+        batchId,
         platform: check.platform,
         index: seqNum,
         prefix,
         videoId: String(item.id || id),
         title: String(item.title || `${check.provider.label} Media`),
+        author: String(item.channel || options.username || ""),
         url: check.url,
         thumbnail: typeof item.thumbnail === "string" ? item.thumbnail : "",
         duration: String(item.duration || ""),
@@ -233,6 +261,31 @@ class JobManager {
 
       this.jobs.set(id, job);
       created.push(this.serializeJob(job));
+      if (batchId) batchJobIds.push(id);
+    }
+
+    if (batchId && batchJobIds.length) {
+      const firstPlatform = created[0].platform || options.platform || "media";
+      const zipName = zip.buildZipName(
+        firstPlatform,
+        options.username || "export",
+        options.section || (opts.format === "mp3" ? "mp3" : "media")
+      );
+      const batch = {
+        id: batchId,
+        platform: firstPlatform,
+        zipName,
+        zipPath: path.join(this.downloadRoot, zipName),
+        jobIds: batchJobIds,
+        status: "downloading",
+        readyCount: 0,
+        errorCount: 0,
+        summary: "",
+        error: "",
+        createdAt: baseTime,
+      };
+      this.batches.set(batchId, batch);
+      this.broadcast("batch", this.serializeBatch(batch));
     }
 
     this.broadcast("snapshot", this.getSnapshot());
@@ -403,8 +456,107 @@ class JobManager {
       }
       job.finishedAt = Date.now();
       this.emitJob(job);
+      if (job.batchId) {
+        this.checkBatchCompletion(job.batchId);
+      }
       this.pump();
     });
+  }
+
+  async checkBatchCompletion(batchId) {
+    const batch = this.batches.get(batchId);
+    if (!batch || batch.status === "zipping") return;
+    const jobs = batch.jobIds.map((id) => this.jobs.get(id)).filter(Boolean);
+    const allDone = jobs.every((j) => j.status === "completed" || j.status === "error" || j.status === "cancelled");
+    if (!allDone) return;
+
+    batch.status = "zipping";
+    batch.summary = "ZIP hazırlanır…";
+    this.broadcast("batch", this.serializeBatch(batch));
+
+    const manifest = [];
+    const zipEntries = [];
+    let readyCount = 0;
+    let errorCount = 0;
+
+    for (const j of jobs) {
+      if (j.status === "completed" && j.filePath && fs.existsSync(j.filePath)) {
+        readyCount++;
+        const folder = zip.categorizeMediaFolder(j.filePath);
+        const relName = `${folder}/${j.fileName || path.basename(j.filePath)}`;
+        zipEntries.push({ zipPath: relName, filePath: j.filePath });
+        manifest.push({
+          originalUrl: j.url,
+          author: j.author || "",
+          date: new Date(j.finishedAt || Date.now()).toISOString(),
+          fileName: relName,
+          status: "completed",
+          errorReason: "",
+        });
+      } else {
+        errorCount++;
+        manifest.push({
+          originalUrl: j.url,
+          author: j.author || "",
+          date: new Date(j.finishedAt || Date.now()).toISOString(),
+          fileName: "",
+          status: j.status,
+          errorReason: j.error || "Yüklənmədi",
+        });
+      }
+    }
+
+    zipEntries.push({
+      zipPath: "manifest.json",
+      buffer: Buffer.from(JSON.stringify(manifest, null, 2), "utf8"),
+    });
+
+    try {
+      await zip.createStreamingZip(batch.zipPath, zipEntries);
+      batch.status = "completed";
+      batch.readyCount = readyCount;
+      batch.errorCount = errorCount;
+      batch.summary = errorCount
+        ? `${readyCount}/${jobs.length} hazır, ${errorCount} xəta`
+        : `${readyCount}/${jobs.length} hazır`;
+    } catch (err) {
+      batch.status = "error";
+      batch.error = err.message;
+      batch.summary = `ZIP xətası: ${err.message}`;
+    }
+    this.broadcast("batch", this.serializeBatch(batch));
+  }
+
+  getBatchFile(batchId) {
+    const batch = this.batches.get(batchId);
+    if (!batch || batch.status !== "completed" || !batch.zipPath) return null;
+    if (!fs.existsSync(batch.zipPath)) return null;
+    return { filePath: batch.zipPath, fileName: batch.zipName };
+  }
+
+  retryBatchFailed(batchId) {
+    const batch = this.batches.get(batchId);
+    if (!batch) return false;
+    let retried = 0;
+    for (const id of batch.jobIds) {
+      const j = this.jobs.get(id);
+      if (j && (j.status === "error" || j.status === "cancelled")) {
+        j.status = "queued";
+        j.error = "";
+        j.retries = 0;
+        j.percent = 0;
+        retried++;
+        this.emitJob(j);
+      }
+    }
+    if (retried > 0) {
+      batch.status = "downloading";
+      batch.summary = "";
+      this.broadcast("batch", this.serializeBatch(batch));
+      this.pump();
+      return true;
+    }
+    return false;
   }
 
   cleanupWorkDir(job) {

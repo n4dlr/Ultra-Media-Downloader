@@ -7,6 +7,7 @@ const path = require("node:path");
 const { spawn, execFile } = require("node:child_process");
 const core = require("./lib/core");
 const providers = require("./lib/providers");
+const converter = require("./lib/converter");
 const { resolveYtDlp, resolveGalleryDl } = require("./lib/providers/common");
 const { JobManager, checkBinary } = require("./lib/jobs");
 
@@ -368,7 +369,10 @@ async function handleApi(req, res, urlObj) {
       sendJson(res, 400, { error: "Bir dəfəyə maksimum 200 YouTube videosu əlavə edilə bilər." });
       return;
     }
-    const created = manager.enqueue(items, body.options || {});
+    const opts = { ...(body.options || {}) };
+    if (body.platform) opts.platform = body.platform;
+    if (body.zip !== undefined) opts.zip = Boolean(body.zip);
+    const created = manager.enqueue(items, opts);
     if (created && created.error) {
       sendJson(res, 400, { error: created.error });
       return;
@@ -379,6 +383,96 @@ async function handleApi(req, res, urlObj) {
     }
     sendJson(res, 201, { created, snapshot: manager.getSnapshot() });
     return;
+  }
+
+  if (method === "POST" && pathname === "/api/convert") {
+    const tmpUploadDir = path.join(os.tmpdir(), "yt_ultra_uploads");
+    let uploaded;
+    try {
+      uploaded = await converter.parseMultipartUpload(req, { destDir: tmpUploadDir });
+      if (!uploaded.filePath || !fs.existsSync(uploaded.filePath)) {
+        sendJson(res, 400, { error: "Çevirmək üçün video/audio faylı seçin." });
+        return;
+      }
+      const safeOutName = `${core.sanitizeFilename(uploaded.originalName || "audio", "audio")}.mp3`;
+      let outputPath = path.join(manager.downloadRoot, safeOutName);
+      if (fs.existsSync(outputPath)) {
+        const stem = path.basename(safeOutName, ".mp3");
+        outputPath = path.join(manager.downloadRoot, `${stem}_${Date.now()}.mp3`);
+      }
+      const result = await converter.convertFileToMp3({
+        inputPath: uploaded.filePath,
+        outputPath,
+        bitrate: uploaded.fields.bitrate || "192",
+        title: uploaded.fields.title || "",
+        artist: uploaded.fields.artist || "",
+      });
+      sendJson(res, 200, {
+        ok: true,
+        fileName: result.fileName,
+        fileSize: result.fileSize,
+        downloadUrl: `/api/convert/file/${encodeURIComponent(result.fileName)}`,
+      });
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || "MP3 çevirmə uğursuz oldu." });
+    } finally {
+      if (uploaded && uploaded.filePath && fs.existsSync(uploaded.filePath)) {
+        try {
+          fs.unlinkSync(uploaded.filePath);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    return;
+  }
+
+  const convertFileMatch = pathname.match(/^\/api\/convert\/file\/([^/]+)$/);
+  if (convertFileMatch && method === "GET") {
+    const rawName = decodeURIComponent(convertFileMatch[1]);
+    const safeName = path.basename(rawName);
+    const resolved = path.resolve(manager.downloadRoot, safeName);
+    if (!resolved.startsWith(path.resolve(manager.downloadRoot) + path.sep) || !fs.existsSync(resolved)) {
+      sendJson(res, 404, { error: "Fayl tapılmadı." });
+      return;
+    }
+    const stat = fs.statSync(resolved);
+    res.writeHead(200, {
+      "Content-Type": "audio/mpeg",
+      "Content-Length": stat.size,
+      "Content-Disposition": `attachment; filename="${encodeURIComponent(safeName)}"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+      "X-Content-Type-Options": "nosniff",
+    });
+    fs.createReadStream(resolved).pipe(res);
+    return;
+  }
+
+  const batchMatch = pathname.match(/^\/api\/batches\/([a-f0-9]+)\/(file|retry)$/i);
+  if (batchMatch) {
+    const batchId = batchMatch[1];
+    const action = batchMatch[2].toLowerCase();
+    if (action === "file" && method === "GET") {
+      const file = manager.getBatchFile(batchId);
+      if (!file) {
+        sendJson(res, 404, { error: "ZIP arxivi tapılmadı və ya hələ hazır deyil." });
+        return;
+      }
+      const stat = fs.statSync(file.filePath);
+      const safeHeaderName = file.fileName.replace(/["\r\n]/g, "_");
+      res.writeHead(200, {
+        "Content-Type": "application/zip",
+        "Content-Length": stat.size,
+        "Content-Disposition": `attachment; filename="${encodeURIComponent(safeHeaderName)}"; filename*=UTF-8''${encodeURIComponent(safeHeaderName)}`,
+        "X-Content-Type-Options": "nosniff",
+      });
+      fs.createReadStream(file.filePath).pipe(res);
+      return;
+    }
+    if (action === "retry" && method === "POST") {
+      const ok = manager.retryBatchFailed(batchId);
+      sendJson(res, ok ? 200 : 400, { ok, snapshot: manager.getSnapshot() });
+      return;
+    }
   }
 
   if (method === "POST" && pathname === "/api/jobs/clear") {
