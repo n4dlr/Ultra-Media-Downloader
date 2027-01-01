@@ -7,7 +7,7 @@
 ![Version](https://img.shields.io/badge/version-v5.1.0_Web_%2B_v3.0_Desktop-ef4444?style=for-the-badge)
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=node.js&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/npm_dependencies-0-38bdf8?style=for-the-badge)
-![Tests](https://img.shields.io/badge/tests-44_Node_%2B_5_Python-informational?style=for-the-badge)
+![Tests](https://img.shields.io/badge/tests-53_Node_%2B_5_Python-informational?style=for-the-badge)
 ![Python](https://img.shields.io/badge/Python-3.10%2B_Tkinter-3776ab?style=for-the-badge&logo=python&logoColor=white)
 
 </div>
@@ -36,8 +36,8 @@
 ### Linux / macOS
 
 ```bash
-git clone https://github.com/n4dlr/Youtube-PlayList-Installer
-cd Youtube-PlayList-Installer
+git clone https://github.com/n4dlr/Ultra-Media-Downloader
+cd Ultra-Media-Downloader
 chmod +x setup.sh start.sh
 
 ./setup.sh    # Node.js, yt-dlp, ffmpeg və gallery-dl yoxlayır & testləri işə salır
@@ -188,7 +188,7 @@ python3 -m unittest discover -s tests -v
 ## 📁 Layihə strukturu
 
 ```text
-Youtube-PlayList-Installer/
+Ultra-Media-Downloader/
 ├── setup.sh / start.sh                  # Linux & macOS setup və başlatma
 ├── setup.bat / start.bat                # Windows setup və başlatma
 ├── web/                                 # v5.1.0 Web (Node.js + HTML/CSS/JS)
@@ -205,10 +205,11 @@ Youtube-PlayList-Installer/
 │   │       ├── instagram.js             # Instagram provider
 │   │       └── index.js                 # Provider registry
 │   ├── public/
-│   │   ├── index.html                   # Video / Profil / Çevirici (MP3) UI
+│   │   ├── index.html                   # Video / Profil / Çevirici / WhatsApp / Arxiv UI
 │   │   ├── styles.css                   # Tünd/Açıq tema, 320px+ responsiv stillər
-│   │   └── app.js                       # SSE client, textContent-only DOM
-│   └── test/                            # 28 unit & inteqrasiya testi
+│   │   ├── app.js                       # SSE client, textContent-only DOM
+│   │   └── account-export.js            # Lokal Instagram/TikTok arxiv parser və ixrac
+│   └── test/                            # 53 unit & inteqrasiya testi
 ├── full_youtube_playlist_installer.py   # v3.0 Desktop (Python + Tkinter)
 ├── core.py                              # Python yükləmə məntiqi
 └── tests/test_core.py                   # Python testlər
