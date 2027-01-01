@@ -520,6 +520,19 @@ p { margin: 0; }
 .job-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .history-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .history-head h2 { margin: 0; font-size: 1.05rem; }
+.account-export-note { margin: 0 0 14px; line-height: 1.55; }
+.account-export-filters { margin-top: 12px; }
+.account-export-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.account-export-list { display: flex; flex-direction: column; gap: 6px; max-height: 560px; overflow: auto; }
+.account-export-row {
+  display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2);
+}
+.account-export-row input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: var(--accent); }
+.account-export-details { display: flex; flex: 1; justify-content: space-between; gap: 12px; min-width: 0; }
+.account-export-username { font-weight: 700; overflow-wrap: anywhere; }
+.account-export-metadata { color: var(--muted); font-size: 0.8rem; text-align: right; overflow-wrap: anywhere; }
+.account-export-pager { display: flex; align-items: center; justify-content: center; gap: 16px; padding-top: 12px; }
 
 .badge {
   display: inline-flex; align-items: center; gap: 5px;
@@ -564,6 +577,8 @@ p { margin: 0; }
   .seg-btn { font-size: 0.78rem; padding: 0 6px; gap: 4px; }
   .seg-btn svg { display: none; }
   .action-row .btn { flex: 1 1 100%; }
+  .account-export-details { flex-direction: column; gap: 3px; }
+  .account-export-metadata { text-align: left; }
 }
 
 @media (min-width: 640px) {

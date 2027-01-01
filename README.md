@@ -105,9 +105,10 @@ npm start     # http://127.0.0.1:3000
 - Mövcud subtitrlər və avtomatik yaradılan subtitrlər ayrıca qruplaşdırılır; ayrıca SRT kimi yazıla və ya MP4-ə əlavə edilə bilər. Subtitr yoxdursa video yüklənməyə davam edir.
 
 ### İnterfeys (Azərbaycan dilində)
-- **Video / Profil / Çevirici (MP3) / WhatsApp / Tarixçə** tabları, link sahəsində avtomatik platforma + tip nişanı.
+- **Video / Profil / Çevirici (MP3) / WhatsApp / Tarixçə / Öz hesabımın arxivi** tabları, link sahəsində avtomatik platforma + tip nişanı.
 - **Profil kartı:** Avatar, ad, açıq/gizli status nişanı, limit seçimi (`50 / 200 / hamısı`) və səhifələmə (`Daha çox yüklə`).
 - Yükləmə tarixçəsi OS-in istifadəçi data qovluğunda JSON Lines kimi saxlanır; axtarış, platforma filtri, qovluq açma, təkrar yükləmə və tarixçəni fayllara toxunmadan təmizləmə mövcuddur. Cookie faylının yolu və cookie/token məlumatı tarixçəyə yazılmır.
+- Instagram/TikTok-un rəsmi hesab data-exportundan çıxarılmış followers/following JSON fayllarını lokal brauzerdə oxuyur; siyahı axtarılır, seçilir və arxivdəki username, profil URL-i, əlaqə növü və tarix CSV/JSON kimi endirilir. ZIP-i əvvəlcə öz cihazında açmaq lazımdır; arxiv və siyahı serverə göndərilmir, başqa profillərdən məlumat çəkilmir. Limit: hər JSON 50 MB, cəmi 150 MB və 100.000 qeyd.
 - Tünd/Açıq tema, `320px+` responsiv dizayn, klaviatura ilə istifadə, yüklənməyən thumbnail-lər üçün placeholder.
 
 ---
@@ -159,8 +160,9 @@ npm start     # http://127.0.0.1:3000
 
 | Funksiya | Vəziyyət | Qeyd |
 |---|---|---|
-| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **48 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
+| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **53 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
 | JSONL yükləmə tarixçəsi | **İşləyir** | Axtarış/platforma filtri, yenidən yükləmə, qovluq açma və qeydləri silib media fayllarını saxlama test olunub |
+| Öz hesabının Instagram/TikTok data-export siyahısı | **İşləyir** | Followers/following JSON-u brauzerdə parse və CSV/JSON ixrac; profilə əlavə sorğu getmir |
 | Python desktop testləri | **İşləyir (5/5)** | `python3 -m unittest discover -s tests -v` |
 | `yt-dlp` TikTok profil siyahısı (`--simulate`) | **İşləyir** | `yt-dlp 2026.12.12` ilə sınanıb (`tiktok:effect/sound/tag` upstream broken) |
 | `gallery-dl` TikTok DP & repostlar (`--simulate`) | **İşləyir** | `gallery-dl 1.32.23` ilə sınanıb |
@@ -174,7 +176,7 @@ npm start     # http://127.0.0.1:3000
 | Instagram canlı yükləmə / Highlights / Reposts | **Sınanmayıb** | `gallery-dl 1.32.23` extractor-ları mövcuddur; canlı sınaq üçün istifadəçi cookie-si tələb olunur |
 
 ```bash
-# v5.1.0 Web testləri (48 test; ffmpeg və unzip tələb olunur)
+# v5.1.0 Web testləri (53 test; ffmpeg və unzip tələb olunur)
 cd web && npm test
 
 # v3.0 Desktop testləri (5/5)
