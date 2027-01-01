@@ -36,6 +36,33 @@ function resolveGalleryDl() {
   return resolveBinary("gallery-dl");
 }
 
+function parseSubtitlesJson(jsonText) {
+  let data;
+  try {
+    data = JSON.parse(jsonText);
+  } catch {
+    throw new Error("Subtitr məlumatı oxunmadı.");
+  }
+  const asLanguages = (map) => Object.entries(map || {}).map(([code, entries]) => ({
+    code,
+    name: Array.isArray(entries) && entries[0] && entries[0].name ? String(entries[0].name) : code,
+  }));
+  return {
+    subtitles: asLanguages(data.subtitles),
+    automaticSubtitles: asLanguages(data.automatic_captions),
+  };
+}
+
+async function listSubtitles(rawUrl, options = {}) {
+  const args = ["--dump-single-json", "--skip-download", "--no-warnings", ...buildCookieArgs(options), "--", rawUrl];
+  const res = await spawnCollect(resolveYtDlp(), args, { idleTimeoutMs: 90000, maxTimeoutMs: 180000 });
+  if (res.code !== 0 && !res.stdout.trim()) {
+    const classified = classifyError(res.stderr);
+    throw new Error(classified.message || "Subtitr dilləri alınmadı.");
+  }
+  return parseSubtitlesJson(res.stdout);
+}
+
 /**
  * Validates a URL against a strict host allowlist, scheme, and credential rules.
  */
@@ -297,6 +324,8 @@ module.exports = {
   resolveBinary,
   resolveYtDlp,
   resolveGalleryDl,
+  parseSubtitlesJson,
+  listSubtitles,
   validatePlatformUrl,
   resolveShortUrl,
   spawnCollect,

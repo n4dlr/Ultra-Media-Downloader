@@ -15,7 +15,7 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "=== YouTube to MP3/MP4 & Playlist Installer ==="
+echo "=== Ultra Media Downloader ==="
 echo "Server ünvanı: $URL"
 echo "Dayandırmaq üçün: Ctrl+C"
 echo ""

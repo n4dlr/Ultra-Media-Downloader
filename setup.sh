@@ -6,7 +6,7 @@ WEB_DIR="$ROOT_DIR/web"
 BIN_DIR="$WEB_DIR/bin"
 export PATH="$BIN_DIR:$PATH"
 
-echo "=== YouTube to MP3/MP4 & Playlist Installer — Setup ==="
+echo "=== Ultra Media Downloader — Setup ==="
 
 MISSING=0
 
@@ -86,6 +86,15 @@ if command -v ffmpeg >/dev/null 2>&1; then
   echo "[OK] $FF_LINE"
 else
   echo "[YOXDUR] ffmpeg tapılmadı (MP3/WAV və 1080p+ birləşdirmə üçün lazımdır)."
+  echo "  Ubuntu/Debian: sudo apt install ffmpeg"
+  echo "  macOS:         brew install ffmpeg"
+  MISSING=1
+fi
+
+if command -v ffprobe >/dev/null 2>&1; then
+  echo "[OK] $(ffprobe -version | head -n 1)"
+else
+  echo "[YOXDUR] ffprobe tapılmadı (media yoxlaması və WhatsApp çevirmələri üçün lazımdır)."
   echo "  Ubuntu/Debian: sudo apt install ffmpeg"
   echo "  macOS:         brew install ffmpeg"
   MISSING=1

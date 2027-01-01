@@ -9,7 +9,9 @@ const http = require("node:http");
 
 const { buildDownloadArgs, parseProgressLine, escapeYtDlpTemplate } = require("../lib/core");
 const { JobManager } = require("../lib/jobs");
-const { server, validateRequestSecurity, isLoopbackBindHost } = require("../server");
+const { server, manager, validateRequestSecurity, isLoopbackBindHost } = require("../server");
+const tiktok = require("../lib/providers/tiktok");
+const youtube = require("../lib/providers/youtube");
 
 test("CSRF & DNS rebinding: Host, Origin, POST Content-Type, and loopback cookie flag", async () => {
   assert.equal(isLoopbackBindHost("127.0.0.1"), true);
@@ -92,6 +94,225 @@ test("CSRF & DNS rebinding: Host, Origin, POST Content-Type, and loopback cookie
       await req({ path: "/api/health", method: "GET", headers: { Host: `127.0.0.1:${port}` } }),
       200
     );
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("POST /api/jobs accepts public accounts and rejects private or unknown status", async () => {
+  const originalCheck = tiktok.assertPublicItem;
+  const originalEnqueue = manager.enqueue;
+  let enqueueCount = 0;
+  tiktok.assertPublicItem = async (item) => {
+    if (item.url.includes("@private/")) {
+      throw new Error("Bu hesab gizlidir. Yalnız açıq hesablar dəstəklənir.");
+    }
+    if (item.url.includes("@unknown/")) {
+      throw new Error("TikTok hesabının statusu müəyyən edilə bilmədi. Yükləmə dayandırıldı.");
+    }
+  };
+  manager.enqueue = () => {
+    enqueueCount += 1;
+    return [{ id: "stub-job" }];
+  };
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = server.address().port;
+    const request = (account) => new Promise((resolve, reject) => {
+      const body = JSON.stringify({ items: [{ url: `https://www.tiktok.com/@${account}/video/123` }] });
+      const req = http.request(
+        {
+          host: "127.0.0.1",
+          port,
+          path: "/api/jobs",
+          method: "POST",
+          headers: {
+            Host: `127.0.0.1:${port}`,
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(body),
+          },
+        },
+        (res) => {
+          const chunks = [];
+          res.on("data", (chunk) => chunks.push(chunk));
+          res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString("utf8") }));
+        }
+      );
+      req.on("error", reject);
+      req.end(body);
+    });
+
+    const publicResponse = await request("public");
+    const privateResponse = await request("private");
+    const unknownResponse = await request("unknown");
+    assert.equal(publicResponse.status, 201);
+    assert.equal(privateResponse.status, 400);
+    assert.match(privateResponse.body, /hesab gizlidir/i);
+    assert.equal(unknownResponse.status, 400);
+    assert.match(unknownResponse.body, /statusu müəyyən edilə bilmədi/i);
+    assert.equal(enqueueCount, 1);
+  } finally {
+    tiktok.assertPublicItem = originalCheck;
+    manager.enqueue = originalEnqueue;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("history API filters, clears records, and retries validated source URLs", async () => {
+  const originalHistory = manager.history;
+  const originalEnqueue = manager.enqueue;
+  const originalTikTokCheck = tiktok.assertPublicItem;
+  const entry = {
+    id: "history-item-1",
+    platform: "youtube",
+    title: "History video",
+    url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    duration: "00:01:00",
+  };
+  const unknownStatusEntry = {
+    ...entry,
+    id: "history-item-private",
+    platform: "tiktok",
+    url: "https://www.tiktok.com/@unknown/video/123",
+  };
+  let clearCalled = false;
+  let enqueuedItems = null;
+  manager.history = {
+    list: (filters) => filters.query === "history" && filters.platform === "youtube" ? [entry] : [],
+    find: (id) => id === entry.id ? entry : id === unknownStatusEntry.id ? unknownStatusEntry : null,
+    clear: () => { clearCalled = true; },
+  };
+  tiktok.assertPublicItem = async () => {
+    throw new Error("TikTok hesabının statusu müəyyən edilə bilmədi. Yükləmə dayandırıldı.");
+  };
+  manager.enqueue = (items) => {
+    enqueuedItems = items;
+    return [{ id: "retry-job" }];
+  };
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = server.address().port;
+    const request = (pathname, method = "GET", data = null) => new Promise((resolve, reject) => {
+      const body = data === null ? "" : JSON.stringify(data);
+      const req = http.request({
+        host: "127.0.0.1",
+        port,
+        path: pathname,
+        method,
+        headers: {
+          Host: `127.0.0.1:${port}`,
+          ...(data === null ? {} : {
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(body),
+          }),
+        },
+      }, (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString("utf8")) }));
+      });
+      req.on("error", reject);
+      req.end(body);
+    });
+
+    const listed = await request("/api/history?q=history&platform=youtube");
+    assert.equal(listed.status, 200);
+    assert.equal(listed.body.entries[0].id, entry.id);
+
+    const retried = await request(`/api/history/${entry.id}/retry`, "POST", {});
+    assert.equal(retried.status, 201);
+    assert.equal(enqueuedItems[0].url, entry.url);
+
+    const deniedRetry = await request(`/api/history/${unknownStatusEntry.id}/retry`, "POST", {});
+    assert.equal(deniedRetry.status, 400);
+    assert.match(deniedRetry.body.error, /statusu müəyyən edilə bilmədi/i);
+    assert.equal(enqueuedItems.length, 1);
+
+    const cleared = await request("/api/history/clear", "POST", {});
+    assert.equal(cleared.status, 200);
+    assert.equal(clearCalled, true);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    manager.history = originalHistory;
+    manager.enqueue = originalEnqueue;
+    tiktok.assertPublicItem = originalTikTokCheck;
+  }
+});
+
+test("POST /api/subtitles returns manual and automatic language groups", async () => {
+  const originalGetSubtitles = youtube.getSubtitles;
+  youtube.getSubtitles = async () => ({
+    subtitles: [{ code: "az", name: "Azərbaycan" }],
+    automaticSubtitles: [{ code: "en", name: "English" }],
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = server.address().port;
+    const result = await new Promise((resolve, reject) => {
+      const body = JSON.stringify({ url: "https://www.youtube.com/watch?v=abc" });
+      const req = http.request({
+        host: "127.0.0.1",
+        port,
+        path: "/api/subtitles",
+        method: "POST",
+        headers: {
+          Host: `127.0.0.1:${port}`,
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+        },
+      }, (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => resolve({
+          status: res.statusCode,
+          data: JSON.parse(Buffer.concat(chunks).toString("utf8")),
+        }));
+      });
+      req.on("error", reject);
+      req.end(body);
+    });
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.data.subtitles, [{ code: "az", name: "Azərbaycan" }]);
+    assert.deepEqual(result.data.automaticSubtitles, [{ code: "en", name: "English" }]);
+  } finally {
+    youtube.getSubtitles = originalGetSubtitles;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("POST /api/jobs rejects malformed time ranges before queuing", async () => {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = server.address().port;
+    const result = await new Promise((resolve, reject) => {
+      const body = JSON.stringify({
+        items: [{ url: "https://www.youtube.com/watch?v=abc", mediaType: "video" }],
+        options: { cutStart: "0:00:01", cutEnd: "00:00:02" },
+      });
+      const req = http.request({
+        host: "127.0.0.1",
+        port,
+        path: "/api/jobs",
+        method: "POST",
+        headers: {
+          Host: `127.0.0.1:${port}`,
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+        },
+      }, (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => resolve({
+          status: res.statusCode,
+          body: Buffer.concat(chunks).toString("utf8"),
+        }));
+      });
+      req.on("error", reject);
+      req.end(body);
+    });
+    assert.equal(result.status, 400);
+    assert.match(result.body, /HH:MM:SS/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

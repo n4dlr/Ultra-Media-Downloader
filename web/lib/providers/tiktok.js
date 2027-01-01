@@ -2,15 +2,15 @@
 
 const path = require("node:path");
 const core = require("../core");
+const common = require("./common");
 const {
   resolveYtDlp,
   resolveGalleryDl,
   validatePlatformUrl,
   resolveShortUrl,
-  spawnCollect,
   buildCookieArgs,
   classifyError,
-} = require("./common");
+} = common;
 
 const ALLOWED_HOSTS = new Set([
   "tiktok.com",
@@ -77,6 +77,31 @@ function checkTikTokPrivacy(meta) {
     return { known: true, isPrivate: false };
   }
   return { known: false, isPrivate: null };
+}
+
+function assertTikTokPublic(privacy) {
+  if (!privacy.known) {
+    throw new Error("TikTok hesabının açıq/gizli statusu müəyyən edilə bilmədi. Yükləmə dayandırıldı.");
+  }
+  if (privacy.isPrivate) {
+    throw new Error("Bu hesab gizlidir. Yalnız açıq hesablar dəstəklənir.");
+  }
+}
+
+async function checkTikTokProfilePrivacy(username, options = {}) {
+  if (!username) {
+    throw new Error("TikTok profilinin istifadəçi adı müəyyən edilmədi. Yükləmə dayandırıldı.");
+  }
+  const cookieArgs = buildCookieArgs(options);
+  const args = ["--simulate", "-j", ...cookieArgs, "--", `https://www.tiktok.com/@${username}/avatar`];
+  const res = await common.spawnCollect(resolveGalleryDl(), args, { idleTimeoutMs: 60000 });
+  if (res.code !== 0 && !res.stdout.trim()) {
+    const classified = classifyError(res.stderr);
+    throw new Error(classified.message || "TikTok hesabının statusu yoxlanılmadı. Yükləmə dayandırıldı.");
+  }
+  const parsed = parseTikTokGalleryDlEntries(res.stdout, `https://www.tiktok.com/@${username}/avatar`, "avatar");
+  assertTikTokPublic(parsed.privacy);
+  return parsed;
 }
 
 function parseGalleryDlStream(stdout) {
@@ -246,7 +271,7 @@ function parseTikTokYtDlpJson(jsonText, fallbackUrl = "") {
   return {
     title: String(data.title || (entries[0] && entries[0].title) || "TikTok"),
     isPlaylist,
-    profile: isPlaylist && username ? { username, nickname: data.channel || username, avatar: "", isPrivate: false } : null,
+    profile: isPlaylist && username ? { username, nickname: data.channel || username, avatar: "", isPrivate: null } : null,
     entries,
   };
 }
@@ -269,6 +294,12 @@ async function list(rawUrl, options = {}) {
   const cookieArgs = buildCookieArgs(options);
   const limit = Number.parseInt(options.limit, 10);
   const cursor = Math.max(1, Number.parseInt(options.cursor, 10) || 1);
+  let verifiedProfile = null;
+
+  if (username && ["profile", "posts", "highlights"].includes(type)) {
+    const profileInfo = await checkTikTokProfilePrivacy(username, options);
+    verifiedProfile = profileInfo.profile;
+  }
 
   if (type === "avatar" || type === "reposts" || type === "photo") {
     const gUrl =
@@ -283,15 +314,13 @@ async function list(rawUrl, options = {}) {
     }
     args.push("--", gUrl);
 
-    const res = await spawnCollect(resolveGalleryDl(), args, { idleTimeoutMs: 120000 });
+    const res = await common.spawnCollect(resolveGalleryDl(), args, { idleTimeoutMs: 120000 });
     if (res.code !== 0 && !res.stdout.trim()) {
       const classified = classifyError(res.stderr);
       throw new Error(classified.message || res.stderr.split(/\r?\n/).filter(Boolean).pop() || "TikTok məlumatı alınmadı.");
     }
     const parsed = parseTikTokGalleryDlEntries(res.stdout, gUrl, type);
-    if (parsed.privacy.known && parsed.privacy.isPrivate) {
-      throw new Error("Bu hesab gizlidir. Yalnız açıq hesablar dəstəklənir.");
-    }
+    assertTikTokPublic(parsed.privacy);
     return {
       platform: "tiktok",
       type,
@@ -304,6 +333,11 @@ async function list(rawUrl, options = {}) {
     };
   }
 
+  if (username && ["video"].includes(type)) {
+    const profileInfo = await checkTikTokProfilePrivacy(username, options);
+    verifiedProfile = profileInfo.profile;
+  }
+
   // Video or profile posts via yt-dlp
   const args = ["--flat-playlist", "--dump-single-json", "--no-warnings", "--ignore-errors", ...cookieArgs];
   if (type === "profile" && Number.isFinite(limit) && limit > 0) {
@@ -311,13 +345,17 @@ async function list(rawUrl, options = {}) {
   }
   args.push("--", targetUrl);
 
-  const res = await spawnCollect(resolveYtDlp(), args, { idleTimeoutMs: 120000 });
+  const res = await common.spawnCollect(resolveYtDlp(), args, { idleTimeoutMs: 120000 });
   if (res.code !== 0 && !res.stdout.trim()) {
     const classified = classifyError(res.stderr);
     throw new Error(classified.message || res.stderr.split(/\r?\n/).filter(Boolean).pop() || "TikTok məlumatı alınmadı.");
   }
 
   const parsed = parseTikTokYtDlpJson(res.stdout, targetUrl);
+  if (type === "profile" || type === "posts") {
+    parsed.profile = verifiedProfile || parsed.profile;
+    if (parsed.profile) parsed.profile.isPrivate = false;
+  }
   return {
     platform: "tiktok",
     type,
@@ -335,6 +373,9 @@ function buildDownload(item, options = {}) {
   const cookieArgs = buildCookieArgs(options);
 
   if (mediaType === "avatar" || mediaType === "photo" || mediaType === "image") {
+    if (options.cutStart || options.cutEnd) {
+      throw new Error("Vaxt aralığı kəsmə yalnız video/audio media üçün mümkündür.");
+    }
     const args = [
       "-d",
       options.outputDir,
@@ -380,7 +421,16 @@ function buildDownload(item, options = {}) {
   if (options.archiveFile) args.push("--download-archive", options.archiveFile);
 
   args.push("--", item.url);
+  core.appendTimeSection(args, options);
+  core.appendSubtitleOptions(args, options);
   return { tool: "yt-dlp", bin: resolveYtDlp(), args };
+}
+
+async function getSubtitles(rawUrl, options = {}) {
+  const check = validate(rawUrl);
+  if (!check.ok) throw new Error(check.error);
+  await assertPublicItem(check.url, options);
+  return common.listSubtitles(check.url, options);
 }
 
 function parseProgress(line) {
@@ -405,9 +455,16 @@ module.exports = {
   detectType,
   extractUsername,
   checkTikTokPrivacy,
+  assertTikTokPublic,
+  checkTikTokProfilePrivacy,
   parseTikTokGalleryDlEntries,
   parseTikTokYtDlpJson,
+  async assertPublicItem(item, options = {}) {
+    const url = typeof item === "string" ? item : item && item.url;
+    await list(url, options);
+  },
   list,
+  getSubtitles,
   buildDownload,
   parseProgress,
 };

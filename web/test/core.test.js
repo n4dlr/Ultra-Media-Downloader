@@ -2,8 +2,12 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
 const {
+  getDefaultDownloadRoot,
   validateYouTubeUrl,
   normalizeOptions,
   sanitizeFilename,
@@ -14,7 +18,26 @@ const {
   formatDuration,
   parseProgressLine,
   getMimeType,
+  parseTimecode,
+  validateTimeRange,
+  appendTimeSection,
+  appendSubtitleOptions,
 } = require("../lib/core");
+
+test("default download folder uses the new name and preserves an existing legacy folder", () => {
+  const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "ultra-media-home-"));
+  try {
+    const downloadsDir = path.join(homeDir, "Downloads");
+    const newDir = path.join(downloadsDir, "Ultra Media Downloader");
+    assert.equal(getDefaultDownloadRoot(homeDir), newDir);
+
+    const legacyDir = path.join(downloadsDir, "YouTube Ultra");
+    fs.mkdirSync(legacyDir, { recursive: true });
+    assert.equal(getDefaultDownloadRoot(homeDir), legacyDir);
+  } finally {
+    fs.rmSync(homeDir, { recursive: true, force: true });
+  }
+});
 
 test("validateYouTubeUrl accepts valid YouTube hosts", () => {
   const validUrls = [
@@ -87,6 +110,41 @@ test("buildFetchArgs uses -- separator before URL", () => {
   assert.ok(args.includes("--dump-single-json"));
   assert.equal(args[args.length - 2], "--");
   assert.equal(args[args.length - 1], url);
+});
+
+test("strict timecodes reject invalid values and build the yt-dlp cut section", () => {
+  assert.deepEqual(parseTimecode("01:02:03"), { ok: true, seconds: 3723 });
+  assert.equal(parseTimecode("1:02:03").ok, false);
+  assert.equal(parseTimecode("00:60:00").ok, false);
+  assert.equal(validateTimeRange("00:00:10", "00:00:09").ok, false);
+  assert.deepEqual(validateTimeRange("00:00:10", "00:00:20"), {
+    ok: true,
+    startSeconds: 10,
+    endSeconds: 20,
+  });
+
+  const args = ["--format", "mp4", "--", "https://youtube.com/watch?v=abc"];
+  appendTimeSection(args, { cutStart: "00:00:10", cutEnd: "00:00:20" });
+  assert.ok(args.includes("--force-keyframes-at-cuts"));
+  assert.ok(args.includes("*00:00:10-00:00:20"));
+  assert.equal(args.at(-2), "--");
+});
+
+test("subtitle arguments select manual and automatic tracks and validate language tokens", () => {
+  const args = ["--", "https://youtube.com/watch?v=abc"];
+  appendSubtitleOptions(args, {
+    subtitlesEnabled: true,
+    subtitleLanguage: "az,en",
+    subtitleMode: "embed",
+  });
+  assert.ok(args.includes("--write-subs"));
+  assert.ok(args.includes("--write-auto-subs"));
+  assert.ok(args.includes("--embed-subs"));
+  assert.ok(args.includes("az,en"));
+  assert.throws(() => appendSubtitleOptions(["--", "u"], {
+    subtitlesEnabled: true,
+    subtitleLanguage: ";touch",
+  }), /Subtitr dili düzgün deyil/);
 });
 
 test("buildDownloadArgs supports mp4 quality, mp3 and wav safely", () => {

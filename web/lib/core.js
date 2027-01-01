@@ -2,6 +2,7 @@
 
 const os = require("node:os");
 const path = require("node:path");
+const fs = require("node:fs");
 
 const ALLOWED_HOSTS = new Set([
   "youtube.com",
@@ -14,6 +15,16 @@ const ALLOWED_HOSTS = new Set([
 const ALLOWED_FORMATS = new Set(["mp4", "mp3", "wav"]);
 const ALLOWED_QUALITIES = new Set(["best", "1080", "720", "480", "360"]);
 const MAX_CONCURRENCY = 200;
+
+function getDefaultDownloadRoot(homeDir = os.homedir()) {
+  const legacyDir = path.join(homeDir, "Downloads", "YouTube Ultra");
+  try {
+    if (fs.statSync(legacyDir).isDirectory()) return legacyDir;
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  return path.join(homeDir, "Downloads", "Ultra Media Downloader");
+}
 
 const PROGRESS_RE =
   /\[download\]\s+(\d+(?:\.\d+)?)%\s+of\s+~?([^\s]+)(?:\s+at\s+([^\s]+))?(?:\s+ETA\s+([^\s]+))?/i;
@@ -107,7 +118,7 @@ function buildFetchArgs(url) {
   ];
 }
 
-function resolveOutputDir(rawDir, fallbackDir = path.join(os.homedir(), "Downloads", "YouTube Ultra")) {
+function resolveOutputDir(rawDir, fallbackDir = getDefaultDownloadRoot()) {
   if (typeof rawDir !== "string" || !rawDir.trim()) {
     return { ok: true, dir: path.resolve(fallbackDir) };
   }
@@ -128,6 +139,53 @@ function resolveOutputDir(rawDir, fallbackDir = path.join(os.homedir(), "Downloa
 
 function escapeYtDlpTemplate(value) {
   return String(value || "").replace(/%/g, "%%");
+}
+
+function parseTimecode(value) {
+  if (typeof value !== "string" || !/^\d{2}:\d{2}:\d{2}$/.test(value)) {
+    return { ok: false, error: "Vaxt HH:MM:SS formatında olmalıdır." };
+  }
+  const [hours, minutes, seconds] = value.split(":").map(Number);
+  if (minutes > 59 || seconds > 59) {
+    return { ok: false, error: "Dəqiqə və saniyə 00–59 aralığında olmalıdır." };
+  }
+  return { ok: true, seconds: hours * 3600 + minutes * 60 + seconds };
+}
+
+function validateTimeRange(start, end) {
+  const parsedStart = parseTimecode(start);
+  if (!parsedStart.ok) return parsedStart;
+  const parsedEnd = parseTimecode(end);
+  if (!parsedEnd.ok) return parsedEnd;
+  if (parsedEnd.seconds <= parsedStart.seconds) {
+    return { ok: false, error: "Son vaxt başlanğıcdan sonra olmalıdır." };
+  }
+  return { ok: true, startSeconds: parsedStart.seconds, endSeconds: parsedEnd.seconds };
+}
+
+function appendTimeSection(args, options = {}) {
+  if (!options.cutStart && !options.cutEnd) return args;
+  const range = validateTimeRange(options.cutStart, options.cutEnd);
+  if (!range.ok) throw new Error(range.error);
+  const index = args.lastIndexOf("--");
+  if (index < 0) throw new Error("Yükləmə əmrlərində URL ayırıcısı tapılmadı.");
+  args.splice(index, 0, "--download-sections", `*${options.cutStart}-${options.cutEnd}`, "--force-keyframes-at-cuts");
+  return args;
+}
+
+function appendSubtitleOptions(args, options = {}) {
+  if (!options.subtitlesEnabled) return args;
+  const language = String(options.subtitleLanguage || "all");
+  if (language !== "all" && !/^[a-zA-Z0-9._-]{1,32}(,[a-zA-Z0-9._-]{1,32})*$/.test(language)) {
+    throw new Error("Subtitr dili düzgün deyil.");
+  }
+  const index = args.lastIndexOf("--");
+  if (index < 0) throw new Error("Yükləmə əmrlərində URL ayırıcısı tapılmadı.");
+  const flags = ["--write-subs", "--write-auto-subs", "--sub-langs", language];
+  if (options.subtitleMode === "embed") flags.push("--embed-subs");
+  else flags.push("--convert-subs", "srt");
+  args.splice(index, 0, ...flags);
+  return args;
 }
 
 function buildDownloadArgs({ url, format, quality, outputDir, title, prefix = "" }) {
@@ -280,6 +338,11 @@ module.exports = {
   normalizeOptions,
   sanitizeFilename,
   escapeYtDlpTemplate,
+  parseTimecode,
+  validateTimeRange,
+  appendTimeSection,
+  appendSubtitleOptions,
+  getDefaultDownloadRoot,
   resolveOutputDir,
   buildFetchArgs,
   buildDownloadArgs,

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="Ultra Media Downloader v5.0 — YouTube, TikTok, Instagram yükləyici, ZIP ixracı və MP3 çevirici.">
-  <title>Ultra Media Downloader — v5.0</title>
+  <meta name="description" content="Ultra Media Downloader v5.1.0 — YouTube, TikTok, Instagram yükləyici, ZIP ixracı və MP3 çevirici.">
+  <title>Ultra Media Downloader — v5.1.0</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ef4444'/%3E%3Cpolygon points='13,9 24,16 13,23' fill='%23fff'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -19,7 +19,7 @@
         </span>
         <div class="brand-text">
           <span class="brand-title">Ultra Media Downloader</span>
-          <span class="brand-sub">YouTube · TikTok · Instagram · v5.0</span>
+          <span class="brand-sub">YouTube · TikTok · Instagram · v5.1.0</span>
         </div>
       </div>
 
@@ -36,6 +36,10 @@
           <span class="pill" id="pill-ffmpeg">
             <span class="pill-dot"></span>
             <span class="pill-label">ffmpeg …</span>
+          </span>
+          <span class="pill" id="pill-libwebp">
+            <span class="pill-dot"></span>
+            <span class="pill-label">libwebp …</span>
           </span>
           <span class="pill" id="pill-sse">
             <span class="pill-dot"></span>
@@ -64,6 +68,8 @@
         <button type="button" class="mode-tab is-active" data-tab="video" role="tab" aria-selected="true">Video</button>
         <button type="button" class="mode-tab" data-tab="profile" role="tab" aria-selected="false">Profil</button>
         <button type="button" class="mode-tab" data-tab="converter" role="tab" aria-selected="false">Çevirici (MP3)</button>
+        <button type="button" class="mode-tab" data-tab="whatsapp" role="tab" aria-selected="false">WhatsApp</button>
+        <button type="button" class="mode-tab" data-tab="history" role="tab" aria-selected="false">Tarixçə</button>
       </div>
 
       <div id="tab-panel-main">
@@ -129,6 +135,35 @@
                 <span>WAV</span>
               </button>
             </div>
+          </div>
+
+          <div class="options-grid">
+            <label class="field">
+              <span>Kəsmə başlanğıcı (HH:MM:SS)</span>
+              <input type="text" id="cut-start" class="input" placeholder="00:00:00" inputmode="numeric" pattern="[0-9]{2}:[0-9]{2}:[0-9]{2}">
+            </label>
+            <label class="field">
+              <span>Kəsmə sonu (HH:MM:SS)</span>
+              <input type="text" id="cut-end" class="input" placeholder="00:01:00" inputmode="numeric" pattern="[0-9]{2}:[0-9]{2}:[0-9]{2}">
+            </label>
+            <label class="toggle-line">
+              <input type="checkbox" id="chk-subtitles">
+              <span>Subtitrləri yüklə (manual və avtomatik)</span>
+            </label>
+            <label class="field">
+              <span>Subtitr dili</span>
+              <select id="subtitle-language" class="input">
+                <option value="all">Bütün dillər</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Subtitr çıxışı</span>
+              <select id="subtitle-mode" class="input">
+                <option value="srt" selected>Ayrıca SRT</option>
+                <option value="embed">Videoya əlavə et</option>
+              </select>
+            </label>
+            <button type="button" class="btn btn-secondary" id="btn-subtitles">Mövcud dilləri göstər</button>
           </div>
 
           <div class="options-grid">
@@ -216,7 +251,7 @@
                 type="text"
                 id="dest-input"
                 class="input mono"
-                placeholder="~/Downloads/YouTube Ultra"
+                placeholder="~/Downloads/Ultra Media Downloader"
                 aria-label="Hədəf qovluq yolu"
                 spellcheck="false"
               >
@@ -278,6 +313,128 @@
           </div>
           <div id="conv-result" class="conv-result" hidden></div>
         </form>
+        <form id="local-cut-form" class="url-form" novalidate>
+          <h3>Lokal faylı kəs</h3>
+          <div class="options-grid">
+            <label class="field">
+              <span>Video/audio fayl (maks. 500 MB)</span>
+              <input type="file" id="local-cut-file" class="input" accept="video/*,audio/*" required>
+            </label>
+            <label class="field">
+              <span>Çıxış formatı</span>
+              <select id="local-cut-format" class="input">
+                <option value="mp4" selected>MP4</option>
+                <option value="mp3">MP3</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Başlanğıc (HH:MM:SS)</span>
+              <input type="text" id="local-cut-start" class="input" placeholder="00:00:00" inputmode="numeric">
+            </label>
+            <label class="field">
+              <span>Son (HH:MM:SS)</span>
+              <input type="text" id="local-cut-end" class="input" placeholder="00:01:00" inputmode="numeric">
+            </label>
+          </div>
+          <div class="action-row">
+            <button type="submit" class="btn btn-secondary" id="btn-local-cut">Kəsilmiş faylı hazırla</button>
+          </div>
+          <div id="local-cut-result" class="conv-result" hidden></div>
+        </form>
+      </div>
+
+      <div id="tab-panel-whatsapp" hidden>
+        <form id="whatsapp-status-form" class="url-form" novalidate>
+          <div class="options-grid">
+            <label class="field">
+              <span>WhatsApp status videosu seçin (maks. 500 MB)</span>
+              <input type="file" id="wa-status-file" class="input" accept="video/*" required>
+            </label>
+            <label class="field">
+              <span>Arxa fon / kadr</span>
+              <select id="wa-status-fit" class="input">
+                <option value="blur" selected>Bulud fon</option>
+                <option value="black">Qara haşiyə</option>
+                <option value="crop">Mərkəzdən kəsmə</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Hissə müddəti (saniyə)</span>
+              <input type="number" id="wa-status-seconds" class="input" min="5" max="90" value="90" inputmode="numeric">
+            </label>
+            <label class="field">
+              <span>Kəsmə başlanğıcı (istəyə bağlı)</span>
+              <input type="text" id="wa-status-start" class="input" placeholder="00:00:00" inputmode="numeric">
+            </label>
+            <label class="field">
+              <span>Kəsmə sonu (istəyə bağlı)</span>
+              <input type="text" id="wa-status-end" class="input" placeholder="00:01:30" inputmode="numeric">
+            </label>
+          </div>
+          <p class="muted small">Həll 1080×1920 (9:16), hər hissə WhatsApp status limiti üçün 16 MB-dan kiçik hazırlanır.</p>
+          <div class="action-row">
+            <button type="submit" class="btn btn-primary" id="btn-wa-status">Status hissələrini hazırla</button>
+          </div>
+          <div id="wa-status-progress" class="conv-result" hidden></div>
+          <div id="wa-status-result" class="conv-result" hidden></div>
+        </form>
+        <form id="whatsapp-sticker-form" class="url-form" novalidate>
+          <h3>Sticker</h3>
+          <div class="options-grid">
+            <label class="field">
+              <span>Şəkil, GIF və ya qısa video</span>
+              <input type="file" id="wa-sticker-file" class="input" accept="image/*,video/*,.gif" required>
+            </label>
+            <label class="field">
+              <span>Sticker növü</span>
+              <select id="wa-sticker-kind" class="input">
+                <option value="auto" selected>Avtomatik</option>
+                <option value="static">Statik</option>
+                <option value="animated">Animasiyalı</option>
+              </select>
+            </label>
+          </div>
+          <div class="action-row">
+            <button type="submit" class="btn btn-secondary" id="btn-wa-sticker">Sticker hazırla</button>
+          </div>
+          <div id="wa-sticker-preview" class="conv-result" hidden></div>
+        </form>
+        <form id="whatsapp-voice-form" class="url-form" novalidate>
+          <h3>Səsli mesaj</h3>
+          <div class="options-grid">
+            <label class="field">
+              <span>Audio və ya səsli video fayl</span>
+              <input type="file" id="wa-voice-file" class="input" accept="audio/*,video/*" required>
+            </label>
+          </div>
+          <div class="action-row">
+            <button type="submit" class="btn btn-secondary" id="btn-wa-voice">OGG/Opus hazırla</button>
+          </div>
+          <div id="wa-voice-result" class="conv-result" hidden></div>
+        </form>
+      </div>
+      <div id="tab-panel-history" hidden>
+        <div class="history-head">
+          <h2>Yükləmə tarixçəsi</h2>
+          <button type="button" class="btn btn-ghost" id="btn-history-clear">Tarixçəni təmizlə</button>
+        </div>
+        <div class="options-grid">
+          <label class="field">
+            <span>Axtar</span>
+            <input type="search" class="input" id="history-search" placeholder="Başlıq və ya fayl adı">
+          </label>
+          <label class="field">
+            <span>Platforma</span>
+            <select class="input" id="history-platform">
+              <option value="">Hamısı</option>
+              <option value="youtube">YouTube</option>
+              <option value="tiktok">TikTok</option>
+              <option value="instagram">Instagram</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-secondary" id="btn-history-refresh">Yenilə</button>
+        </div>
+        <div id="history-list" class="queue-list" aria-live="polite"></div>
       </div>
     </section>
 

@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const providers = require("../lib/providers");
+const common = require("../lib/providers/common");
 const tiktok = require("../lib/providers/tiktok");
 const instagram = require("../lib/providers/instagram");
 
@@ -46,6 +47,7 @@ test("TikTok parsers handle yt-dlp profile JSON and gallery-dl avatar/reposts JS
   const parsedYt = tiktok.parseTikTokYtDlpJson(ytFixture, "https://www.tiktok.com/@tiktok");
   assert.equal(parsedYt.isPlaylist, true);
   assert.equal(parsedYt.entries.length, 2);
+  assert.equal(parsedYt.profile.isPrivate, null);
   assert.equal(parsedYt.entries[0].watermarkWarning, false);
   assert.equal(parsedYt.entries[1].watermarkWarning, true);
 
@@ -76,6 +78,54 @@ test("TikTok parsers handle yt-dlp profile JSON and gallery-dl avatar/reposts JS
   assert.equal(parsedPriv.privacy.isPrivate, true);
 });
 
+test("TikTok public-account gate allows only an explicitly open account", () => {
+  assert.doesNotThrow(() => tiktok.assertTikTokPublic({ known: true, isPrivate: false }));
+  assert.throws(() => tiktok.assertTikTokPublic({ known: true, isPrivate: true }), /hesab gizlidir/i);
+  assert.throws(() => tiktok.assertTikTokPublic({ known: false, isPrivate: null }), /statusu müəyyən edilə bilmədi/i);
+});
+
+test("TikTok profile listing requires explicit public status before yt-dlp runs", async () => {
+  const originalSpawnCollect = common.spawnCollect;
+  const profileUrl = "https://www.tiktok.com/@example";
+  const profileResponse = (privacy) => JSON.stringify([[
+    2,
+    {
+      uniqueId: "example",
+      privateAccount: privacy,
+      avatarLarger: "https://cdn.example/avatar.jpg",
+    },
+  ]]);
+  const playlistResponse = JSON.stringify({
+    entries: [{ id: "1", title: "Public clip", uploader: "example" }],
+  });
+  try {
+    let calls = 0;
+    common.spawnCollect = async () => {
+      calls += 1;
+      return { code: 0, stdout: calls === 1 ? profileResponse(false) : playlistResponse, stderr: "" };
+    };
+    const listed = await tiktok.list(profileUrl);
+    assert.equal(listed.profile.isPrivate, false);
+    assert.equal(listed.entries.length, 1);
+    assert.equal(calls, 2);
+
+    for (const [status, response] of [
+      ["private", profileResponse(true)],
+      ["unknown", JSON.stringify([[2, { uniqueId: "example", avatarLarger: "https://cdn.example/avatar.jpg" }]])],
+    ]) {
+      calls = 0;
+      common.spawnCollect = async () => {
+        calls += 1;
+        return { code: 0, stdout: response, stderr: "" };
+      };
+      await assert.rejects(() => tiktok.list(profileUrl), status === "private" ? /hesab gizlidir/i : /statusu müəyyən edilə bilmədi/i);
+      assert.equal(calls, 1);
+    }
+  } finally {
+    common.spawnCollect = originalSpawnCollect;
+  }
+});
+
 test("Instagram URL validation, type detection, and public-only privacy checks", () => {
   assert.equal(instagram.validate("https://www.instagram.com/reel/C_123/").ok, true);
   assert.equal(instagram.validate("http://www.instagram.com/reel/C_123/").ok, false);
@@ -91,6 +141,51 @@ test("Instagram URL validation, type detection, and public-only privacy checks",
   assert.deepEqual(instagram.checkInstagramPrivacy({ is_private: true }), { known: true, isPrivate: true });
   assert.deepEqual(instagram.checkInstagramPrivacy({ is_private: false }), { known: true, isPrivate: false });
   assert.deepEqual(instagram.checkInstagramPrivacy({ username: "unknown" }), { known: false, isPrivate: null });
+  assert.doesNotThrow(() => instagram.assertInstagramPublic({ known: true, isPrivate: false }));
+  assert.throws(() => instagram.assertInstagramPublic({ known: true, isPrivate: true }), /hesab gizlidir/i);
+  assert.throws(() => instagram.assertInstagramPublic({ known: false, isPrivate: null }), /statusu müəyyən edilə bilmədi/i);
+});
+
+test("Instagram single-post privacy metadata must explicitly identify an open account", () => {
+  const open = instagram.parseInstagramGalleryDlEntries(
+    JSON.stringify([[2, { user: { username: "public", is_private: false }, shortcode: "A1" }]]),
+    "https://www.instagram.com/p/A1/",
+    "post"
+  );
+  const unknown = instagram.parseInstagramGalleryDlEntries(
+    JSON.stringify([[2, { shortcode: "A1" }]]),
+    "https://www.instagram.com/p/A1/",
+    "post"
+  );
+  assert.doesNotThrow(() => instagram.assertInstagramPublic(open.privacy));
+  assert.throws(() => instagram.assertInstagramPublic(unknown.privacy), /statusu müəyyən edilə bilmədi/i);
+});
+
+test("Instagram single-post listing rejects private and unknown account status", async () => {
+  const originalSpawnCollect = common.spawnCollect;
+  const url = "https://www.instagram.com/p/ABC/";
+  try {
+    common.spawnCollect = async () => ({
+      code: 0,
+      stdout: JSON.stringify([[2, { user: { username: "public", is_private: false }, shortcode: "ABC" }]]),
+      stderr: "",
+    });
+    const listed = await instagram.list(url);
+    assert.equal(listed.entries.length, 1);
+
+    for (const [status, payload] of [
+      ["private", { user: { username: "private", is_private: true }, shortcode: "ABC" }],
+      ["unknown", { shortcode: "ABC" }],
+    ]) {
+      common.spawnCollect = async () => ({ code: 0, stdout: JSON.stringify([[2, payload]]), stderr: "" });
+      await assert.rejects(
+        () => instagram.list(url),
+        status === "private" ? /hesab gizlidir/i : /statusu müəyyən edilə bilmədi/i
+      );
+    }
+  } finally {
+    common.spawnCollect = originalSpawnCollect;
+  }
 });
 
 test("Instagram gallery-dl parser extracts highlights, reposts, and avatar", () => {

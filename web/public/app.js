@@ -21,11 +21,19 @@
     pillYtdlp: document.getElementById("pill-ytdlp"),
     pillGallerydl: document.getElementById("pill-gallerydl"),
     pillFfmpeg: document.getElementById("pill-ffmpeg"),
+    pillLibwebp: document.getElementById("pill-libwebp"),
     pillSse: document.getElementById("pill-sse"),
     mobileSseDot: document.getElementById("mobile-sse-dot"),
     modeTabs: Array.from(document.querySelectorAll(".mode-tab")),
     tabPanelMain: document.getElementById("tab-panel-main"),
     tabPanelConverter: document.getElementById("tab-panel-converter"),
+    tabPanelWhatsapp: document.getElementById("tab-panel-whatsapp"),
+    tabPanelHistory: document.getElementById("tab-panel-history"),
+    historySearch: document.getElementById("history-search"),
+    historyPlatform: document.getElementById("history-platform"),
+    historyList: document.getElementById("history-list"),
+    btnHistoryRefresh: document.getElementById("btn-history-refresh"),
+    btnHistoryClear: document.getElementById("btn-history-clear"),
     form: document.getElementById("fetch-form"),
     urlInput: document.getElementById("url-input"),
     platformBadge: document.getElementById("platform-badge"),
@@ -62,6 +70,37 @@
     convArtist: document.getElementById("conv-artist"),
     btnConvert: document.getElementById("btn-convert"),
     convResult: document.getElementById("conv-result"),
+    waStatusForm: document.getElementById("whatsapp-status-form"),
+    waStatusFile: document.getElementById("wa-status-file"),
+    waStatusFit: document.getElementById("wa-status-fit"),
+    waStatusSeconds: document.getElementById("wa-status-seconds"),
+    btnWaStatus: document.getElementById("btn-wa-status"),
+    waStatusProgress: document.getElementById("wa-status-progress"),
+    waStatusResult: document.getElementById("wa-status-result"),
+    waStickerForm: document.getElementById("whatsapp-sticker-form"),
+    waStickerFile: document.getElementById("wa-sticker-file"),
+    waStickerKind: document.getElementById("wa-sticker-kind"),
+    btnWaSticker: document.getElementById("btn-wa-sticker"),
+    waStickerPreview: document.getElementById("wa-sticker-preview"),
+    waVoiceForm: document.getElementById("whatsapp-voice-form"),
+    waVoiceFile: document.getElementById("wa-voice-file"),
+    btnWaVoice: document.getElementById("btn-wa-voice"),
+    waVoiceResult: document.getElementById("wa-voice-result"),
+    cutStart: document.getElementById("cut-start"),
+    cutEnd: document.getElementById("cut-end"),
+    chkSubtitles: document.getElementById("chk-subtitles"),
+    subtitleLanguage: document.getElementById("subtitle-language"),
+    subtitleMode: document.getElementById("subtitle-mode"),
+    btnSubtitles: document.getElementById("btn-subtitles"),
+    localCutForm: document.getElementById("local-cut-form"),
+    localCutFile: document.getElementById("local-cut-file"),
+    localCutFormat: document.getElementById("local-cut-format"),
+    localCutStart: document.getElementById("local-cut-start"),
+    localCutEnd: document.getElementById("local-cut-end"),
+    btnLocalCut: document.getElementById("btn-local-cut"),
+    localCutResult: document.getElementById("local-cut-result"),
+    waStatusStart: document.getElementById("wa-status-start"),
+    waStatusEnd: document.getElementById("wa-status-end"),
     statTotal: document.getElementById("stat-total"),
     statActive: document.getElementById("stat-active"),
     statCompleted: document.getElementById("stat-completed"),
@@ -108,6 +147,7 @@
   let activeFilter = "all";
   let configPresets = {};
   let cookiesEnabled = true;
+  let historySearchTimer = null;
 
   function loadPrefs() {
     try {
@@ -175,9 +215,91 @@
       btn.classList.toggle("is-active", isAct);
       btn.setAttribute("aria-selected", String(isAct));
     }
-    els.tabPanelMain.hidden = tab === "converter";
+    els.tabPanelMain.hidden = tab === "converter" || tab === "whatsapp" || tab === "history";
     els.tabPanelConverter.hidden = tab !== "converter";
+    if (els.tabPanelWhatsapp) els.tabPanelWhatsapp.hidden = tab !== "whatsapp";
+    if (els.tabPanelHistory) els.tabPanelHistory.hidden = tab !== "history";
     els.profileControls.hidden = tab !== "profile";
+    if (tab === "history") loadHistory();
+  }
+
+  async function loadHistory() {
+    if (!els.historyList) return;
+    els.historyList.textContent = "Yüklənir…";
+    const params = new URLSearchParams();
+    if (els.historySearch.value.trim()) params.set("q", els.historySearch.value.trim());
+    if (els.historyPlatform.value) params.set("platform", els.historyPlatform.value);
+    try {
+      const data = await api(`/api/history?${params.toString()}`);
+      renderHistory(data.entries || []);
+    } catch (err) {
+      els.historyList.textContent = "";
+      const message = document.createElement("p");
+      message.className = "empty-state";
+      message.textContent = err.message;
+      els.historyList.appendChild(message);
+    }
+  }
+
+  function renderHistory(entries) {
+    els.historyList.textContent = "";
+    if (!entries.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "Tarixçə boşdur.";
+      els.historyList.appendChild(empty);
+      return;
+    }
+    for (const entry of entries) {
+      const card = document.createElement("div");
+      card.className = "job-card";
+      const head = document.createElement("div");
+      head.className = "job-head";
+      const title = document.createElement("div");
+      title.className = "job-title";
+      title.textContent = `[${String(entry.platform || "media").toUpperCase()}] ${entry.title || entry.fileName}`;
+      const badge = document.createElement("span");
+      badge.className = "job-status";
+      badge.textContent = entry.fileSize ? formatBytes(entry.fileSize) : "Hazır";
+      head.append(title, badge);
+      card.appendChild(head);
+
+      const meta = document.createElement("div");
+      meta.className = "job-meta";
+      meta.textContent = `${entry.fileName || ""} · ${entry.completedAt ? new Date(entry.completedAt).toLocaleString("az-AZ") : ""}`.replace(/^ · | · $/g, "");
+      card.appendChild(meta);
+
+      const actions = document.createElement("div");
+      actions.className = "job-actions";
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "btn btn-secondary btn-sm";
+      open.textContent = "Qovluğu aç";
+      open.addEventListener("click", () => api("/api/open-folder", {
+        method: "POST",
+        body: JSON.stringify({ dir: entry.outputDir }),
+      }).catch((err) => toast(err.message, "err")));
+      actions.appendChild(open);
+
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn btn-primary btn-sm";
+      retry.textContent = "Yenidən yüklə";
+      retry.addEventListener("click", async () => {
+        retry.disabled = true;
+        try {
+          await api(`/api/history/${encodeURIComponent(entry.id)}/retry`, { method: "POST", body: "{}" });
+          toast("Yenidən yükləmə növbəyə əlavə edildi.", "ok");
+        } catch (err) {
+          toast(err.message, "err");
+        } finally {
+          retry.disabled = false;
+        }
+      });
+      actions.appendChild(retry);
+      card.appendChild(actions);
+      els.historyList.appendChild(card);
+    }
   }
 
   function syncFormatUi(fmt) {
@@ -270,6 +392,11 @@
       cookiesBrowser: cookiesEnabled && els.cookieBrowser ? els.cookieBrowser.value : "",
       cookiesFromBrowser: cookiesEnabled && els.cookieBrowser ? els.cookieBrowser.value : "",
       cookiesFile: cookiesEnabled && els.cookieFile ? els.cookieFile.value.trim() : "",
+      cutStart: els.cutStart ? els.cutStart.value.trim() : "",
+      cutEnd: els.cutEnd ? els.cutEnd.value.trim() : "",
+      subtitlesEnabled: Boolean(els.chkSubtitles && els.chkSubtitles.checked),
+      subtitleLanguage: els.subtitleLanguage ? els.subtitleLanguage.value : "all",
+      subtitleMode: els.subtitleMode ? els.subtitleMode.value : "srt",
       ...extra,
     };
   }
@@ -310,6 +437,13 @@
         );
       }
       setPill(els.pillFfmpeg, h.tools.ffmpeg.ok ? "ffmpeg hazır" : "ffmpeg yoxdur", h.tools.ffmpeg.ok ? "ok" : "err");
+      if (els.pillLibwebp) {
+        setPill(
+          els.pillLibwebp,
+          h.tools.libwebp && h.tools.libwebp.ok ? "libwebp hazır" : "libwebp yoxdur",
+          h.tools.libwebp && h.tools.libwebp.ok ? "ok" : "err"
+        );
+      }
       cookiesEnabled = h.cookiesEnabled !== false;
       if (!cookiesEnabled && els.cookieBox) {
         els.cookieBox.hidden = true;
@@ -696,6 +830,7 @@
         job.eta ? `ETA ${job.eta}` : "",
         job.fileSize ? formatBytes(job.fileSize) : "",
         job.error,
+        job.historyWarning,
       ].filter(Boolean);
       meta.textContent = metaParts.join(" · ");
       card.appendChild(meta);
@@ -781,6 +916,10 @@
       const d = JSON.parse(ev.data);
       toast(d.reason || "Növbə dayandırıldı.", "err");
     });
+    es.addEventListener("history_error", (ev) => {
+      const d = JSON.parse(ev.data);
+      toast(d.message || "Yükləmə tarixçəsinə yazılmadı.", "err");
+    });
   }
 
   async function handleConvert(e) {
@@ -823,6 +962,238 @@
     }
   }
 
+  async function loadSubtitleLanguages() {
+    const url = els.urlInput.value.trim();
+    const det = detectClientPlatform(url);
+    if (!det.ok) {
+      toast(det.error, "err");
+      return;
+    }
+    els.btnSubtitles.disabled = true;
+    try {
+      const opts = getOptions();
+      const data = await api("/api/subtitles", {
+        method: "POST",
+        body: JSON.stringify({
+          url,
+          cookiesFile: opts.cookiesFile,
+          cookiesFromBrowser: opts.cookiesFromBrowser,
+        }),
+      });
+      els.subtitleLanguage.textContent = "";
+      const addGroup = (label, entries) => {
+        if (!entries.length) return;
+        const group = document.createElement("optgroup");
+        group.label = label;
+        for (const language of entries) {
+          const option = document.createElement("option");
+          option.value = language.code;
+          option.textContent = `${language.code} — ${language.name}`;
+          group.appendChild(option);
+        }
+        els.subtitleLanguage.appendChild(group);
+      };
+      addGroup("Əl ilə əlavə olunmuş", data.subtitles || []);
+      addGroup("Avtomatik yaradılmış", data.automaticSubtitles || []);
+      if (!els.subtitleLanguage.options.length) {
+        const option = document.createElement("option");
+        option.value = "all";
+        option.textContent = "Subtitr tapılmadı — video yenə endirilə bilər";
+        els.subtitleLanguage.appendChild(option);
+        toast("Bu media üçün subtitr tapılmadı; video yüklənə bilər.", "info");
+      } else {
+        const option = document.createElement("option");
+        option.value = "all";
+        option.textContent = "Bütün dillər";
+        els.subtitleLanguage.insertBefore(option, els.subtitleLanguage.firstChild);
+        toast("Subtitr dilləri yükləndi.", "ok");
+      }
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      els.btnSubtitles.disabled = false;
+    }
+  }
+
+  async function handleLocalCut(e) {
+    e.preventDefault();
+    const file = els.localCutFile.files && els.localCutFile.files[0];
+    if (!file) {
+      toast("Kəsiləcək lokal media faylını seçin.", "err");
+      return;
+    }
+    els.btnLocalCut.disabled = true;
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("format", els.localCutFormat.value);
+      fd.append("cutStart", els.localCutStart.value.trim());
+      fd.append("cutEnd", els.localCutEnd.value.trim());
+      const res = await fetch("/api/cut", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Lokal media kəsilmədi.");
+      els.localCutResult.textContent = "";
+      const info = document.createElement("span");
+      info.textContent = `${data.fileName} — ${formatBytes(data.fileSize)}`;
+      const link = document.createElement("a");
+      link.className = "btn btn-primary btn-sm";
+      link.href = data.downloadUrl;
+      link.textContent = "Kəsilmiş faylı endir";
+      els.localCutResult.appendChild(info);
+      els.localCutResult.appendChild(link);
+      els.localCutResult.hidden = false;
+      toast("Lokal fayl kəsildi.", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      els.btnLocalCut.disabled = false;
+    }
+  }
+
+  async function handleWhatsAppStatus(e) {
+    e.preventDefault();
+    const file = els.waStatusFile.files && els.waStatusFile.files[0];
+    if (!file) {
+      toast("WhatsApp status üçün video faylı seçin.", "err");
+      return;
+    }
+    const seconds = Number.parseInt(els.waStatusSeconds.value, 10);
+    if (!Number.isFinite(seconds) || seconds < 5 || seconds > 90) {
+      toast("Hissə müddəti 5–90 saniyə arasında olmalıdır.", "err");
+      return;
+    }
+
+    els.btnWaStatus.disabled = true;
+    els.btnWaStatus.textContent = "WhatsApp status hazırlanır…";
+    els.waStatusProgress.hidden = false;
+    els.waStatusProgress.textContent = "Video yoxlanılır və hissələr sıxılır…";
+    els.waStatusResult.hidden = true;
+    els.waStatusResult.textContent = "";
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("fitMode", els.waStatusFit.value);
+      fd.append("maxSeconds", String(seconds));
+      fd.append("cutStart", els.waStatusStart.value.trim());
+      fd.append("cutEnd", els.waStatusEnd.value.trim());
+      const res = await fetch("/api/whatsapp/status", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "WhatsApp status hazırlanmadı.");
+
+      els.waStatusProgress.hidden = true;
+      for (const part of data.parts) {
+        const card = document.createElement("div");
+        card.className = "conv-result";
+
+        const video = document.createElement("video");
+        video.controls = true;
+        video.preload = "metadata";
+        video.src = part.downloadUrl;
+        video.style.width = "min(240px, 100%)";
+
+        const info = document.createElement("span");
+        info.textContent = `${part.name} — ${formatBytes(part.fileSize)} · ${part.duration.toFixed(1)} s`;
+
+        const link = document.createElement("a");
+        link.className = "btn btn-primary btn-sm";
+        link.href = part.downloadUrl;
+        link.textContent = "MP4 endir";
+
+        card.appendChild(video);
+        card.appendChild(info);
+        card.appendChild(link);
+        els.waStatusResult.appendChild(card);
+      }
+      els.waStatusResult.hidden = false;
+      toast(`${data.parts.length} status hissəsi hazırdır!`, "ok");
+    } catch (err) {
+      els.waStatusProgress.hidden = true;
+      toast(err.message, "err");
+    } finally {
+      els.btnWaStatus.disabled = false;
+      els.btnWaStatus.textContent = "Status hissələrini hazırla";
+    }
+  }
+
+  async function handleWhatsAppSticker(e) {
+    e.preventDefault();
+    const file = els.waStickerFile.files && els.waStickerFile.files[0];
+    if (!file) {
+      toast("Sticker üçün şəkil və ya qısa video seçin.", "err");
+      return;
+    }
+    els.btnWaSticker.disabled = true;
+    els.waStickerPreview.hidden = true;
+    els.waStickerPreview.textContent = "Sticker hazırlanır…";
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("kind", els.waStickerKind.value);
+      const res = await fetch("/api/whatsapp/sticker", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Sticker hazırlanmadı.");
+      els.waStickerPreview.textContent = "";
+      const media = document.createElement(data.animated ? "img" : "img");
+      media.src = data.downloadUrl;
+      media.alt = data.animated ? "Animasiyalı sticker önizləməsi" : "Statik sticker önizləməsi";
+      media.style.width = "min(256px, 100%)";
+      media.style.height = "256px";
+      media.style.objectFit = "contain";
+      const info = document.createElement("span");
+      info.textContent = `${data.fileName} — ${formatBytes(data.fileSize)}${data.fps ? ` · ${data.fps} FPS` : ""}`;
+      const link = document.createElement("a");
+      link.className = "btn btn-primary btn-sm";
+      link.href = data.downloadUrl;
+      link.textContent = "WebP endir";
+      els.waStickerPreview.appendChild(media);
+      els.waStickerPreview.appendChild(info);
+      els.waStickerPreview.appendChild(link);
+      els.waStickerPreview.hidden = false;
+      toast("Sticker hazırdır!", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      els.btnWaSticker.disabled = false;
+    }
+  }
+
+  async function handleWhatsAppVoice(e) {
+    e.preventDefault();
+    const file = els.waVoiceFile.files && els.waVoiceFile.files[0];
+    if (!file) {
+      toast("Səsli mesaj üçün audio və ya səsli video seçin.", "err");
+      return;
+    }
+    els.btnWaVoice.disabled = true;
+    els.waVoiceResult.hidden = true;
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/whatsapp/voice", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Səsli mesaj hazırlanmadı.");
+      els.waVoiceResult.textContent = "";
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.src = data.downloadUrl;
+      const info = document.createElement("span");
+      info.textContent = `${data.fileName} — ${formatBytes(data.fileSize)}`;
+      const link = document.createElement("a");
+      link.className = "btn btn-primary btn-sm";
+      link.href = data.downloadUrl;
+      link.textContent = "OGG endir";
+      els.waVoiceResult.appendChild(audio);
+      els.waVoiceResult.appendChild(info);
+      els.waVoiceResult.appendChild(link);
+      els.waVoiceResult.hidden = false;
+      toast("Səsli mesaj hazırdır!", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      els.btnWaVoice.disabled = false;
+    }
+  }
+
   // Event bindings
   const prefs = loadPrefs();
   applyTheme(prefs.theme || "dark");
@@ -839,6 +1210,26 @@
 
   for (const tab of els.modeTabs) {
     tab.addEventListener("click", () => switchTab(tab.dataset.tab));
+  }
+  if (els.btnHistoryRefresh) els.btnHistoryRefresh.addEventListener("click", loadHistory);
+  if (els.historySearch) {
+    els.historySearch.addEventListener("input", () => {
+      clearTimeout(historySearchTimer);
+      historySearchTimer = setTimeout(loadHistory, 250);
+    });
+  }
+  if (els.historyPlatform) els.historyPlatform.addEventListener("change", loadHistory);
+  if (els.btnHistoryClear) {
+    els.btnHistoryClear.addEventListener("click", async () => {
+      if (!window.confirm("Tarixçə silinsin? Media faylları silinməyəcək.")) return;
+      try {
+        await api("/api/history/clear", { method: "POST", body: "{}" });
+        await loadHistory();
+        toast("Tarixçə təmizləndi. Media faylları saxlanıldı.", "ok");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
   }
 
   for (const btn of els.sectionBtns) {
@@ -932,6 +1323,21 @@
 
   if (els.convertForm) {
     els.convertForm.addEventListener("submit", handleConvert);
+  }
+  if (els.localCutForm) {
+    els.localCutForm.addEventListener("submit", handleLocalCut);
+  }
+  if (els.btnSubtitles) {
+    els.btnSubtitles.addEventListener("click", loadSubtitleLanguages);
+  }
+  if (els.waStatusForm) {
+    els.waStatusForm.addEventListener("submit", handleWhatsAppStatus);
+  }
+  if (els.waStickerForm) {
+    els.waStickerForm.addEventListener("submit", handleWhatsAppSticker);
+  }
+  if (els.waVoiceForm) {
+    els.waVoiceForm.addEventListener("submit", handleWhatsAppVoice);
   }
 
   loadConfig();

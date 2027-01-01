@@ -9,8 +9,9 @@ const core = require("./core");
 const providers = require("./providers");
 const { resolveYtDlp, checkDiskSpace, classifyError } = require("./providers/common");
 const zip = require("./zip");
+const { DownloadHistory } = require("./history");
 
-const DEFAULT_DOWNLOAD_ROOT = path.join(os.homedir(), "Downloads", "YouTube Ultra");
+const DEFAULT_DOWNLOAD_ROOT = core.getDefaultDownloadRoot();
 const FILE_TTL_MS = 30 * 60 * 1000; // 30 minutes (for cleanup of stale queue entries)
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -31,6 +32,7 @@ class JobManager {
   constructor(downloadRoot = DEFAULT_DOWNLOAD_ROOT, opts = {}) {
     this.platform = opts.platform || process.platform;
     this.cookiesEnabled = opts.cookiesEnabled !== false;
+    this.history = opts.history || new DownloadHistory();
     this.queuePausedReason = "";
     this.downloadRoot = downloadRoot;
     try {
@@ -112,6 +114,7 @@ class JobManager {
       dir: job.dir,
       createdAt: job.createdAt,
       finishedAt: job.finishedAt,
+      historyWarning: job.historyWarning || "",
     };
   }
 
@@ -238,6 +241,11 @@ class JobManager {
         format: opts.format,
         quality: opts.quality,
         audioBitrate: options.audioBitrate || "192",
+        cutStart: typeof options.cutStart === "string" ? options.cutStart : "",
+        cutEnd: typeof options.cutEnd === "string" ? options.cutEnd : "",
+        subtitlesEnabled: options.subtitlesEnabled === true,
+        subtitleLanguage: typeof options.subtitleLanguage === "string" ? options.subtitleLanguage : "all",
+        subtitleMode: options.subtitleMode === "embed" ? "embed" : "srt",
         cookiesFile: this.cookiesEnabled ? (options.cookiesFile || "") : "",
         cookiesFromBrowser: this.cookiesEnabled ? (options.cookiesFromBrowser || "") : "",
         archiveFile,
@@ -340,17 +348,32 @@ class JobManager {
       return;
     }
 
-    const cmdSpec = provider.buildDownload(job, {
-      format: job.format,
-      quality: job.quality,
-      audioBitrate: job.audioBitrate,
-      outputDir: job.workDir,
-      prefix: job.prefix || "",
-      cookiesEnabled: this.cookiesEnabled,
-      cookiesFile: job.cookiesFile,
-      cookiesFromBrowser: job.cookiesFromBrowser,
-      archiveFile: job.archiveFile,
-    });
+    let cmdSpec;
+    try {
+      cmdSpec = provider.buildDownload(job, {
+        format: job.format,
+        quality: job.quality,
+        audioBitrate: job.audioBitrate,
+        outputDir: job.workDir,
+        prefix: job.prefix || "",
+        cookiesEnabled: this.cookiesEnabled,
+        cookiesFile: job.cookiesFile,
+        cookiesFromBrowser: job.cookiesFromBrowser,
+        archiveFile: job.archiveFile,
+        cutStart: job.cutStart,
+        cutEnd: job.cutEnd,
+        subtitlesEnabled: job.subtitlesEnabled,
+        subtitleLanguage: job.subtitleLanguage,
+        subtitleMode: job.subtitleMode,
+      });
+    } catch (err) {
+      job.status = "error";
+      job.error = err.message || "Yükləmə parametrləri düzgün deyil.";
+      job.finishedAt = Date.now();
+      this.emitJob(job);
+      this.pump();
+      return;
+    }
 
     let child;
     try {
@@ -455,6 +478,14 @@ class JobManager {
         }
       }
       job.finishedAt = Date.now();
+      if (job.status === "completed") {
+        try {
+          job.historyEntryId = this.history.record(job).id;
+        } catch (err) {
+          job.historyWarning = `Tarixçəyə yazılmadı: ${err.message}`;
+          this.broadcast("history_error", { message: job.historyWarning });
+        }
+      }
       this.emitJob(job);
       if (job.batchId) {
         this.checkBatchCompletion(job.batchId);
