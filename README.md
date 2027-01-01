@@ -36,8 +36,8 @@
 ### Linux / macOS
 
 ```bash
-git clone https://github.com/n4dlr/Youtube-PlayList-Installer
-cd Youtube-PlayList-Installer
+git clone https://github.com/n4dlr/Ultra-Media-Downloader
+cd Ultra-Media-Downloader
 chmod +x setup.sh start.sh
 
 ./setup.sh    # Node.js, yt-dlp, ffmpeg və gallery-dl yoxlayır & testləri işə salır
@@ -186,7 +186,7 @@ python3 -m unittest discover -s tests -v
 ## 📁 Layihə strukturu
 
 ```text
-Youtube-PlayList-Installer/
+Ultra-Media-Downloader/
 ├── setup.sh / start.sh                  # Linux & macOS setup və başlatma
 ├── setup.bat / start.bat                # Windows setup və başlatma
 ├── web/                                 # v5.1.0 Web (Node.js + HTML/CSS/JS)
