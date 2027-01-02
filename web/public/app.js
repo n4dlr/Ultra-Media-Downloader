@@ -29,11 +29,29 @@
     tabPanelConverter: document.getElementById("tab-panel-converter"),
     tabPanelWhatsapp: document.getElementById("tab-panel-whatsapp"),
     tabPanelHistory: document.getElementById("tab-panel-history"),
+    tabPanelAccountExport: document.getElementById("tab-panel-account-export"),
     historySearch: document.getElementById("history-search"),
     historyPlatform: document.getElementById("history-platform"),
     historyList: document.getElementById("history-list"),
     btnHistoryRefresh: document.getElementById("btn-history-refresh"),
     btnHistoryClear: document.getElementById("btn-history-clear"),
+    accountExportFiles: document.getElementById("account-export-files"),
+    accountExportPlatform: document.getElementById("account-export-platform"),
+    accountExportLoad: document.getElementById("btn-account-export-load"),
+    accountExportStatus: document.getElementById("account-export-status"),
+    accountExportSearch: document.getElementById("account-export-search"),
+    accountExportRelation: document.getElementById("account-export-relation"),
+    accountExportSelectFilter: document.getElementById("btn-account-export-select-filter"),
+    accountExportClearSelection: document.getElementById("btn-account-export-clear-selection"),
+    accountExportCsv: document.getElementById("btn-account-export-csv"),
+    accountExportJson: document.getElementById("btn-account-export-json"),
+    accountExportSection: document.getElementById("account-export-section"),
+    accountExportDownload: document.getElementById("btn-account-export-download"),
+    accountExportCount: document.getElementById("account-export-count"),
+    accountExportList: document.getElementById("account-export-list"),
+    accountExportPrev: document.getElementById("btn-account-export-prev"),
+    accountExportNext: document.getElementById("btn-account-export-next"),
+    accountExportPage: document.getElementById("account-export-page"),
     form: document.getElementById("fetch-form"),
     urlInput: document.getElementById("url-input"),
     platformBadge: document.getElementById("platform-badge"),
@@ -148,6 +166,10 @@
   let configPresets = {};
   let cookiesEnabled = true;
   let historySearchTimer = null;
+  let accountExportEntries = [];
+  let selectedAccountExportKeys = new Set();
+  let accountExportPageIndex = 0;
+  const ACCOUNT_EXPORT_PAGE_SIZE = 100;
 
   function loadPrefs() {
     try {
@@ -215,10 +237,11 @@
       btn.classList.toggle("is-active", isAct);
       btn.setAttribute("aria-selected", String(isAct));
     }
-    els.tabPanelMain.hidden = tab === "converter" || tab === "whatsapp" || tab === "history";
+    els.tabPanelMain.hidden = tab === "converter" || tab === "whatsapp" || tab === "history" || tab === "account-export";
     els.tabPanelConverter.hidden = tab !== "converter";
     if (els.tabPanelWhatsapp) els.tabPanelWhatsapp.hidden = tab !== "whatsapp";
     if (els.tabPanelHistory) els.tabPanelHistory.hidden = tab !== "history";
+    if (els.tabPanelAccountExport) els.tabPanelAccountExport.hidden = tab !== "account-export";
     els.profileControls.hidden = tab !== "profile";
     if (tab === "history") loadHistory();
   }
@@ -299,6 +322,221 @@
       actions.appendChild(retry);
       card.appendChild(actions);
       els.historyList.appendChild(card);
+    }
+  }
+
+  function getVisibleAccountExportEntries() {
+    const query = els.accountExportSearch.value.trim().toLocaleLowerCase("az-AZ");
+    const relation = els.accountExportRelation.value;
+    return accountExportEntries.filter((entry) =>
+      (!relation || entry.relation === relation) &&
+      (!query || entry.username.toLocaleLowerCase("az-AZ").includes(query))
+    );
+  }
+
+  function formatAccountExportTimestamp(rawTimestamp) {
+    if (!rawTimestamp) return "";
+    const numeric = Number(rawTimestamp);
+    if (Number.isFinite(numeric) && numeric > 0) {
+      const date = new Date(numeric < 1e12 ? numeric * 1000 : numeric);
+      if (Number.isFinite(date.getTime())) return date.toLocaleString("az-AZ");
+    }
+    return String(rawTimestamp);
+  }
+
+  function updateAccountExportSelectionCount(filteredCount) {
+    const selectedEntries = accountExportEntries.filter((entry) => selectedAccountExportKeys.has(entry.key));
+    els.accountExportCount.textContent =
+      `${selectedEntries.length.toLocaleString("az-AZ")} seçilib · ${accountExportEntries.length.toLocaleString("az-AZ")} ümumi qeyd · ${filteredCount.toLocaleString("az-AZ")} filtr nəticəsi`;
+    els.accountExportCsv.disabled = selectedEntries.length === 0;
+    els.accountExportJson.disabled = selectedEntries.length === 0;
+    if (els.accountExportDownload) els.accountExportDownload.disabled = selectedEntries.length === 0;
+  }
+
+  function renderAccountExportEntries() {
+    if (!els.accountExportList) return;
+    const visibleEntries = getVisibleAccountExportEntries();
+    const pageCount = Math.max(1, Math.ceil(visibleEntries.length / ACCOUNT_EXPORT_PAGE_SIZE));
+    accountExportPageIndex = Math.min(accountExportPageIndex, pageCount - 1);
+    const first = accountExportPageIndex * ACCOUNT_EXPORT_PAGE_SIZE;
+    const pageEntries = visibleEntries.slice(first, first + ACCOUNT_EXPORT_PAGE_SIZE);
+
+    els.accountExportList.textContent = "";
+    if (!accountExportEntries.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "Rəsmi export JSON fayllarını seçib “Siyahını oxu” düyməsini basın.";
+      els.accountExportList.appendChild(empty);
+    } else if (!visibleEntries.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "Bu axtarış və filtrə uyğun qeyd tapılmadı.";
+      els.accountExportList.appendChild(empty);
+    } else {
+      pageEntries.forEach((entry) => {
+        const row = document.createElement("label");
+        row.className = "account-export-row";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = selectedAccountExportKeys.has(entry.key);
+        checkbox.setAttribute("aria-label", `${entry.username}, ${entry.relation === "followers" ? "izləyici" : "izlənilən"}`);
+        checkbox.addEventListener("change", () => {
+          if (checkbox.checked) selectedAccountExportKeys.add(entry.key);
+          else selectedAccountExportKeys.delete(entry.key);
+          updateAccountExportSelectionCount(visibleEntries.length);
+          els.accountExportClearSelection.disabled = selectedAccountExportKeys.size === 0;
+        });
+
+        const details = document.createElement("span");
+        details.className = "account-export-details";
+        const username = document.createElement("span");
+        username.className = "account-export-username";
+        username.textContent = `@${entry.username}`;
+        const metadata = document.createElement("span");
+        metadata.className = "account-export-metadata";
+        const relationLabel = entry.relation === "followers" ? "Məni izləyir" : "Mən izləyirəm";
+        const timestamp = formatAccountExportTimestamp(entry.timestamp);
+        metadata.textContent = [relationLabel, timestamp].filter(Boolean).join(" · ");
+        details.append(username, metadata);
+        row.append(checkbox, details);
+        els.accountExportList.appendChild(row);
+      });
+    }
+
+    els.accountExportPage.textContent = visibleEntries.length
+      ? `${accountExportPageIndex + 1} / ${pageCount}`
+      : "";
+    els.accountExportPrev.disabled = accountExportPageIndex <= 0;
+    els.accountExportNext.disabled = accountExportPageIndex >= pageCount - 1;
+    els.accountExportSelectFilter.disabled = visibleEntries.length === 0;
+    els.accountExportClearSelection.disabled = selectedAccountExportKeys.size === 0;
+    updateAccountExportSelectionCount(visibleEntries.length);
+  }
+
+  async function loadAccountExport() {
+    const api = window.UmdAccountExport;
+    if (!api) {
+      els.accountExportStatus.textContent = "Arxiv parseri yüklənmədi. Səhifəni yeniləyib yenidən cəhd edin.";
+      return;
+    }
+    els.accountExportLoad.disabled = true;
+    els.accountExportStatus.textContent = "Arxiv faylları yalnız brauzerdə oxunur…";
+    try {
+      accountExportEntries = await api.parseFiles(
+        els.accountExportFiles.files,
+        els.accountExportPlatform.value
+      );
+      selectedAccountExportKeys.clear();
+      accountExportPageIndex = 0;
+      els.accountExportStatus.textContent =
+        `${accountExportEntries.length.toLocaleString("az-AZ")} hesab qeydi tapıldı.`;
+      renderAccountExportEntries();
+    } catch (err) {
+      accountExportEntries = [];
+      selectedAccountExportKeys.clear();
+      accountExportPageIndex = 0;
+      els.accountExportStatus.textContent = err.message || "Arxiv JSON-ları oxunmadı.";
+      renderAccountExportEntries();
+    } finally {
+      els.accountExportLoad.disabled = false;
+    }
+  }
+
+  function downloadAccountExport(format) {
+    const api = window.UmdAccountExport;
+    const selectedEntries = accountExportEntries.filter((entry) => selectedAccountExportKeys.has(entry.key));
+    if (!api || !selectedEntries.length) return;
+    const isCsv = format === "csv";
+    const contents = isCsv ? api.toCsv(selectedEntries) : api.toJson(selectedEntries);
+    const mimeType = isCsv ? "text/csv;charset=utf-8" : "application/json;charset=utf-8";
+    const blob = new Blob([contents], { type: mimeType });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = `ultra-media-downloader-${els.accountExportPlatform.value}-selected.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }
+
+  async function downloadSelectedAccountProfiles() {
+    const api = window.UmdAccountExport;
+    const selectedEntries = accountExportEntries.filter((entry) => selectedAccountExportKeys.has(entry.key));
+    if (!api || !selectedEntries.length) return;
+
+    let targets;
+    try {
+      targets = api.buildProfileTargets(selectedEntries, els.accountExportSection.value);
+    } catch (err) {
+      els.accountExportStatus.textContent = err.message || "Seçilən profillər hazırlandı.";
+      toast(err.message || "Profil siyahısı hazırlana bilmədi.", "err");
+      return;
+    }
+
+    const opts = getOptions();
+    els.accountExportDownload.disabled = true;
+    els.accountExportStatus.textContent = `${targets.length} profil yoxlanır və siyahısı hazırlanır…`;
+
+    const mediaItems = [];
+    const errors = [];
+    for (let i = 0; i < targets.length; i += 2) {
+      const batch = targets.slice(i, i + 2);
+      await Promise.all(batch.map(async (target) => {
+        try {
+          const data = await api("/api/profile/list", {
+            method: "POST",
+            body: JSON.stringify({
+              url: target.url,
+              section: target.section,
+              limit: 50,
+              cursor: 1,
+              cookiesFile: opts.cookiesFile,
+              cookiesFromBrowser: opts.cookiesFromBrowser,
+            }),
+          });
+          for (const item of Array.isArray(data.entries) ? data.entries : []) {
+            mediaItems.push(item);
+          }
+        } catch (err) {
+          errors.push(`@${target.username}: ${err.message || "Profil siyahısı alınmadı."}`);
+        }
+      }));
+    }
+
+    if (!mediaItems.length) {
+      els.accountExportStatus.textContent = errors.length
+        ? errors.join(" ")
+        : "Seçilən profillərdə yüklənəcək media tapılmadı.";
+      els.accountExportDownload.disabled = false;
+      toast("Yüklənəcək media tapılmadı.", "err");
+      return;
+    }
+
+    const uniqueItems = new Map();
+    for (const item of mediaItems) {
+      if (!item || typeof item.url !== "string") continue;
+      uniqueItems.set(item.url, item);
+    }
+
+    try {
+      await api("/api/jobs", {
+        method: "POST",
+        body: JSON.stringify({
+          platform: els.accountExportPlatform.value,
+          zip: false,
+          items: Array.from(uniqueItems.values()),
+          options: opts,
+        }),
+      });
+      els.accountExportStatus.textContent =
+        `${uniqueItems.size} media seçilib və yükləmə növbəsinə əlavə edildi.${errors.length ? ` ${errors.length} profilə baxıla bilmədi.` : ""}`;
+      toast(`${uniqueItems.size} media növbəyə əlavə edildi.`, "ok");
+    } catch (err) {
+      els.accountExportStatus.textContent = err.message || "Seçilən media yükləməyə əlavə edilmədi.";
+      toast(err.message || "Yükləmə əlavə edilmədi.", "err");
+    } finally {
+      els.accountExportDownload.disabled = false;
     }
   }
 
@@ -1231,6 +1469,49 @@
       }
     });
   }
+  if (els.accountExportLoad) els.accountExportLoad.addEventListener("click", loadAccountExport);
+  if (els.accountExportSearch) {
+    els.accountExportSearch.addEventListener("input", () => {
+      accountExportPageIndex = 0;
+      renderAccountExportEntries();
+    });
+  }
+  if (els.accountExportRelation) {
+    els.accountExportRelation.addEventListener("change", () => {
+      accountExportPageIndex = 0;
+      renderAccountExportEntries();
+    });
+  }
+  if (els.accountExportSelectFilter) {
+    els.accountExportSelectFilter.addEventListener("click", () => {
+      for (const entry of getVisibleAccountExportEntries()) selectedAccountExportKeys.add(entry.key);
+      renderAccountExportEntries();
+    });
+  }
+  if (els.accountExportClearSelection) {
+    els.accountExportClearSelection.addEventListener("click", () => {
+      selectedAccountExportKeys.clear();
+      renderAccountExportEntries();
+    });
+  }
+  if (els.accountExportCsv) els.accountExportCsv.addEventListener("click", () => downloadAccountExport("csv"));
+  if (els.accountExportJson) els.accountExportJson.addEventListener("click", () => downloadAccountExport("json"));
+  if (els.accountExportDownload) {
+    els.accountExportDownload.addEventListener("click", downloadSelectedAccountProfiles);
+  }
+  if (els.accountExportPrev) {
+    els.accountExportPrev.addEventListener("click", () => {
+      accountExportPageIndex = Math.max(0, accountExportPageIndex - 1);
+      renderAccountExportEntries();
+    });
+  }
+  if (els.accountExportNext) {
+    els.accountExportNext.addEventListener("click", () => {
+      accountExportPageIndex += 1;
+      renderAccountExportEntries();
+    });
+  }
+  renderAccountExportEntries();
 
   for (const btn of els.sectionBtns) {
     btn.addEventListener("click", () => {

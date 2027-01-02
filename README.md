@@ -7,7 +7,7 @@
 ![Version](https://img.shields.io/badge/version-v5.1.0_Web_%2B_v3.0_Desktop-ef4444?style=for-the-badge)
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=node.js&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/npm_dependencies-0-38bdf8?style=for-the-badge)
-![Tests](https://img.shields.io/badge/tests-44_Node_%2B_5_Python-informational?style=for-the-badge)
+![Tests](https://img.shields.io/badge/tests-54_Node_%2B_5_Python-informational?style=for-the-badge)
 ![Python](https://img.shields.io/badge/Python-3.10%2B_Tkinter-3776ab?style=for-the-badge&logo=python&logoColor=white)
 
 </div>
@@ -36,8 +36,8 @@
 ### Linux / macOS
 
 ```bash
-git clone https://github.com/n4dlr/Youtube-PlayList-Installer
-cd Youtube-PlayList-Installer
+git clone https://github.com/n4dlr/Ultra-Media-Downloader
+cd Ultra-Media-Downloader
 chmod +x setup.sh start.sh
 
 ./setup.sh    # Node.js, yt-dlp, ffmpeg və gallery-dl yoxlayır & testləri işə salır
@@ -58,6 +58,14 @@ cd web
 npm start     # http://127.0.0.1:3000
 ```
 
+### Docker
+
+```bash
+docker compose up --build
+```
+
+Brauzeri `http://127.0.0.1:3000` ünvanında açın. Yüklənən fayllar hostda `./downloads/` qovluğuna yazılır.
+
 ---
 
 ## 🌟 v5.1.0 Web — İmkanlar
@@ -68,7 +76,7 @@ npm start     # http://127.0.0.1:3000
 - **Instagram:** Reel, video/şəkil postu, karusel, tam ölçülü DP, **Highlights** (əvvəlcə ad + üz şəkli siyahısı, sonra seçib yükləmə) və açıq hesabın **bütün repostları**.
 
 ### 2. Yalnız açıq hesablar və Cookie qaydaları
-- **Gizli hesablar bloklanır:** Profil gizlidirsə (cookie sahibi onu izləsə belə) və ya açıq/gizli statusu müəyyən edilə bilmirsə yükləmə dayandırılır.
+- **Gizli hesablara giriş:** Açıq statuslu və ya cookie/brauzer sessiyası ilə autentifikasiya edilmiş gizli profilə media yükləmək mümkündür. Status müəyyən edilmirsə yükləmə dayandırılır.
 - **Şifrə soruşulmur:** Heç vaxt login/parol saxlanılmır. İstifadəçi istəyə bağlı olaraq öz `cookies.txt` faylını və ya brauzer profilini (`chrome`, `firefox`, `edge`, `brave`, `safari`) seçə bilər.
 - **Xəbərdarlıq:** Avtomatlaşdırma hesabın məhdudlaşdırılmasına səbəb ola bilər — əsas hesabınızı istifadə etməyin. `429` və ya `checkpoint` gəldikdə növbə avtomatik dayanır.
 - **Şəbəkə təhlükəsizliyi:** `HOST` dəyişəni ilə server şəbəkəyə açılanda cookie funksiyaları avtomatik söndürülür.
@@ -105,9 +113,10 @@ npm start     # http://127.0.0.1:3000
 - Mövcud subtitrlər və avtomatik yaradılan subtitrlər ayrıca qruplaşdırılır; ayrıca SRT kimi yazıla və ya MP4-ə əlavə edilə bilər. Subtitr yoxdursa video yüklənməyə davam edir.
 
 ### İnterfeys (Azərbaycan dilində)
-- **Video / Profil / Çevirici (MP3) / WhatsApp / Tarixçə** tabları, link sahəsində avtomatik platforma + tip nişanı.
+- **Video / Profil / Çevirici (MP3) / WhatsApp / Tarixçə / Öz hesabımın arxivi** tabları, link sahəsində avtomatik platforma + tip nişanı.
 - **Profil kartı:** Avatar, ad, açıq/gizli status nişanı, limit seçimi (`50 / 200 / hamısı`) və səhifələmə (`Daha çox yüklə`).
 - Yükləmə tarixçəsi OS-in istifadəçi data qovluğunda JSON Lines kimi saxlanır; axtarış, platforma filtri, qovluq açma, təkrar yükləmə və tarixçəni fayllara toxunmadan təmizləmə mövcuddur. Cookie faylının yolu və cookie/token məlumatı tarixçəyə yazılmır.
+- Instagram/TikTok-un rəsmi hesab data-exportundan çıxarılmış followers/following JSON fayllarını lokal brauzerdə oxuyur; siyahı axtarılır, seçilir və arxivdəki username, profil URL-i, əlaqə növü və tarix CSV/JSON kimi endirilir. Seçilən hesabların posts, highlights, repostlar və ya profil şəkli bölməsini yükləmək üçün profil linkləri serverə göndərilir; CSV/JSON ixracı brauzerdə baş verir. ZIP-i əvvəlcə öz cihazında açmaq lazımdır. Limit: hər JSON 50 MB, cəmi 150 MB, 100.000 qeyd və bir dəfədə maksimum 20 profil.
 - Tünd/Açıq tema, `320px+` responsiv dizayn, klaviatura ilə istifadə, yüklənməyən thumbnail-lər üçün placeholder.
 
 ---
@@ -159,8 +168,9 @@ npm start     # http://127.0.0.1:3000
 
 | Funksiya | Vəziyyət | Qeyd |
 |---|---|---|
-| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **48 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
+| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **54 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
 | JSONL yükləmə tarixçəsi | **İşləyir** | Axtarış/platforma filtri, yenidən yükləmə, qovluq açma və qeydləri silib media fayllarını saxlama test olunub |
+| Öz hesabının Instagram/TikTok data-export siyahısı və seçilmiş profil yükləmə | **İşləyir** | Followers/following JSON-u brauzerdə parse, CSV/JSON ixrac və seçilmiş hesabların profil bölməsinə yükləmə; cookie verilərsə gizli giriş məhdudiyyəti tətbiq olunur |
 | Python desktop testləri | **İşləyir (5/5)** | `python3 -m unittest discover -s tests -v` |
 | `yt-dlp` TikTok profil siyahısı (`--simulate`) | **İşləyir** | `yt-dlp 2026.12.12` ilə sınanıb (`tiktok:effect/sound/tag` upstream broken) |
 | `gallery-dl` TikTok DP & repostlar (`--simulate`) | **İşləyir** | `gallery-dl 1.32.23` ilə sınanıb |
@@ -174,7 +184,7 @@ npm start     # http://127.0.0.1:3000
 | Instagram canlı yükləmə / Highlights / Reposts | **Sınanmayıb** | `gallery-dl 1.32.23` extractor-ları mövcuddur; canlı sınaq üçün istifadəçi cookie-si tələb olunur |
 
 ```bash
-# v5.1.0 Web testləri (48 test; ffmpeg və unzip tələb olunur)
+# v5.1.0 Web testləri (54 test; ffmpeg və unzip tələb olunur)
 cd web && npm test
 
 # v3.0 Desktop testləri (5/5)
@@ -186,9 +196,10 @@ python3 -m unittest discover -s tests -v
 ## 📁 Layihə strukturu
 
 ```text
-Youtube-PlayList-Installer/
+Ultra-Media-Downloader/
 ├── setup.sh / start.sh                  # Linux & macOS setup və başlatma
 ├── setup.bat / start.bat                # Windows setup və başlatma
+├── Dockerfile / docker-compose.yml      # Lokal Docker işə salma
 ├── web/                                 # v5.1.0 Web (Node.js + HTML/CSS/JS)
 │   ├── server.js                        # HTTP, CSRF/Host guard, SSE, API ucları
 │   ├── lib/
@@ -203,10 +214,11 @@ Youtube-PlayList-Installer/
 │   │       ├── instagram.js             # Instagram provider
 │   │       └── index.js                 # Provider registry
 │   ├── public/
-│   │   ├── index.html                   # Video / Profil / Çevirici (MP3) UI
+│   │   ├── index.html                   # Video / Profil / Çevirici / WhatsApp / Arxiv UI
 │   │   ├── styles.css                   # Tünd/Açıq tema, 320px+ responsiv stillər
-│   │   └── app.js                       # SSE client, textContent-only DOM
-│   └── test/                            # 28 unit & inteqrasiya testi
+│   │   ├── app.js                       # SSE client, textContent-only DOM
+│   │   └── account-export.js            # Lokal Instagram/TikTok arxiv parser və ixrac
+│   └── test/                            # 53 unit & inteqrasiya testi
 ├── full_youtube_playlist_installer.py   # v3.0 Desktop (Python + Tkinter)
 ├── core.py                              # Python yükləmə məntiqi
 └── tests/test_core.py                   # Python testlər

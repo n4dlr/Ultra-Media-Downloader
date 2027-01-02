@@ -144,6 +144,10 @@ test("Instagram URL validation, type detection, and public-only privacy checks",
   assert.doesNotThrow(() => instagram.assertInstagramPublic({ known: true, isPrivate: false }));
   assert.throws(() => instagram.assertInstagramPublic({ known: true, isPrivate: true }), /hesab gizlidir/i);
   assert.throws(() => instagram.assertInstagramPublic({ known: false, isPrivate: null }), /statusu müəyyən edilə bilmədi/i);
+  assert.doesNotThrow(() => instagram.assertInstagramAuthenticatedAccess({ known: true, isPrivate: false }, { cookiesFromBrowser: "chrome" }));
+  assert.doesNotThrow(() => instagram.assertInstagramAuthenticatedAccess({ known: true, isPrivate: true }, { cookiesFromBrowser: "chrome" }));
+  assert.throws(() => instagram.assertInstagramAuthenticatedAccess({ known: true, isPrivate: true }, {}), /cookie.*təsdiqlənməlidir/i);
+  assert.throws(() => instagram.assertInstagramAuthenticatedAccess({ known: false, isPrivate: null }, { cookiesFromBrowser: "chrome" }), /statusu müəyyən edilə bilmədi/i);
 });
 
 test("Instagram single-post privacy metadata must explicitly identify an open account", () => {

@@ -106,6 +106,15 @@ function assertInstagramPublic(privacy) {
   }
 }
 
+function assertInstagramAuthenticatedAccess(privacy, options = {}) {
+  if (!privacy.known) {
+    throw new Error("Hesabın açıq/gizli statusu müəyyən edilə bilmədi. Yükləmə dayandırıldı.");
+  }
+  if (privacy.isPrivate && !common.hasCookieAuthentication(options)) {
+    throw new Error("Bu hesab gizlidir. Cookie və ya brauzer cookieləri ilə giriş təsdiqlənməlidir.");
+  }
+}
+
 function parseGalleryDlJson(stdout) {
   const records = [];
   try {
@@ -255,9 +264,7 @@ async function list(rawUrl, options = {}) {
     if (!infoParsed.privacy.known) {
       throw new Error("Hesabın açıq/gizli statusu müəyyən edilə bilmədi. Yükləmə dayandırıldı.");
     }
-    if (infoParsed.privacy.isPrivate) {
-      throw new Error("Bu hesab gizlidir. Yalnız açıq hesablar dəstəklənir.");
-    }
+    assertInstagramAuthenticatedAccess(infoParsed.privacy, options);
 
     if (type === "avatar") {
       const avatarEntry = infoParsed.profile && infoParsed.profile.avatar
@@ -317,7 +324,7 @@ async function list(rawUrl, options = {}) {
       throw new Error(classified.message || "Instagram hesabının statusu yoxlanılmadı. Yükləmə dayandırıldı.");
     }
     const privacyParsed = parseInstagramGalleryDlEntries(privacyRes.stdout, check.url, type);
-    assertInstagramPublic(privacyParsed.privacy);
+    assertInstagramAuthenticatedAccess(privacyParsed.privacy, options);
 
     const args = ["--dump-single-json", "--no-warnings", ...cookieArgs, "--", check.url];
     const res = await common.spawnCollect(resolveYtDlp(), args, { idleTimeoutMs: 90000 });
@@ -355,7 +362,7 @@ async function list(rawUrl, options = {}) {
     throw new Error(classified.message || res.stderr.split(/\r?\n/).filter(Boolean).pop() || "Instagram post məlumatı alınmadı.");
   }
   const parsed = parseInstagramGalleryDlEntries(res.stdout, check.url, type);
-  assertInstagramPublic(parsed.privacy);
+  assertInstagramAuthenticatedAccess(parsed.privacy, options);
   return {
     platform: "instagram",
     type,
@@ -461,6 +468,7 @@ module.exports = {
   extractUsername,
   checkInstagramPrivacy,
   assertInstagramPublic,
+  assertInstagramAuthenticatedAccess,
   parseInstagramGalleryDlEntries,
   async assertPublicItem(item, options = {}) {
     const url = typeof item === "string" ? item : item && item.url;

@@ -259,6 +259,20 @@ function buildCookieArgs(options = {}) {
   return args;
 }
 
+function hasCookieAuthentication(options = {}) {
+  if (options.cookiesEnabled === false) return false;
+  if (typeof options.cookiesFile === "string" && options.cookiesFile.trim()) {
+    const p = options.cookiesFile.trim();
+    if (!p.includes("\0") && !p.startsWith("-") && fs.existsSync(p) && fs.statSync(p).isFile()) {
+      return true;
+    }
+  }
+  if (typeof options.cookiesFromBrowser === "string" && options.cookiesFromBrowser.trim()) {
+    return ALLOWED_BROWSERS.has(options.cookiesFromBrowser.trim().toLowerCase());
+  }
+  return false;
+}
+
 function checkDiskSpace(dirPath, minBytes = 50 * 1024 * 1024) {
   try {
     if (typeof fs.statfsSync !== "function") return { ok: true };
@@ -330,6 +344,7 @@ module.exports = {
   resolveShortUrl,
   spawnCollect,
   buildCookieArgs,
+  hasCookieAuthentication,
   checkDiskSpace,
   classifyError,
 };
