@@ -75,10 +75,11 @@ Brauzeri `http://127.0.0.1:3000` ünvanında açın. Yüklənən fayllar hostda 
 - **TikTok:** Tək video (`@user/video/ID`, `vm.tiktok.com`, `vt.tiktok.com` — watermark-sız format üstünlüyü), foto karusellər, profil siyahısı, tam ölçülü DP (`avatarLarger`) və açıq hesabın **bütün repostları**.
 - **Instagram:** Reel, video/şəkil postu, karusel, tam ölçülü DP, **Highlights** (əvvəlcə ad + üz şəkli siyahısı, sonra seçib yükləmə) və açıq hesabın **bütün repostları**.
 
-### 2. Yalnız açıq hesablar və Cookie qaydaları
-- **Gizli hesablara giriş:** Açıq statuslu və ya cookie/brauzer sessiyası ilə autentifikasiya edilmiş gizli profilə media yükləmək mümkündür. Status müəyyən edilmirsə yükləmə dayandırılır.
-- **Şifrə soruşulmur:** Heç vaxt login/parol saxlanılmır. İstifadəçi istəyə bağlı olaraq öz `cookies.txt` faylını və ya brauzer profilini (`chrome`, `firefox`, `edge`, `brave`, `safari`) seçə bilər.
-- **Xəbərdarlıq:** Avtomatlaşdırma hesabın məhdudlaşdırılmasına səbəb ola bilər — əsas hesabınızı istifadə etməyin. `429` və ya `checkpoint` gəldikdə növbə avtomatik dayanır.
+### 2. Hesaba qoşulma və Cookie qaydaları
+- UI-dakı rəsmi login linkindən Instagram/TikTok-a daxil olun, sonra giriş etdiyiniz brauzeri seçin. Tətbiq login/parol istəmir və saxlamır; sessiya lokal `yt-dlp` / `gallery-dl` proseslərinə ötürülür.
+- **Gizli hesablara giriş:** Cookie sessiyası həmin profili görmək icazəsinə malikdirsə media siyahısı alına bilər. Status məlum deyilsə yükləmə dayandırılır.
+- İstəyə bağlı olaraq öz `cookies.txt` faylınızı və ya brauzer profilini (`chrome`, `firefox`, `edge`, `brave`, `safari`) seçə bilərsiniz.
+- **Xəbərdarlıq:** Avtomatlaşdırma hesabın məhdudlaşdırılmasına səbəb ola bilər. `429` və ya `checkpoint` gəldikdə növbə avtomatik dayanır.
 - **Şəbəkə təhlükəsizliyi:** `HOST` dəyişəni ilə server şəbəkəyə açılanda cookie funksiyaları avtomatik söndürülür.
 
 ### 3. MP3 çevirmə (onlayn + lokal fayl)
