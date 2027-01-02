@@ -84,6 +84,110 @@ test("TikTok public-account gate allows only an explicitly open account", () => 
   assert.throws(() => tiktok.assertTikTokPublic({ known: false, isPrivate: null }), /statusu müəyyən edilə bilmədi/i);
 });
 
+test("TikTok profile sections allow known private accounts only with browser cookies", async () => {
+  const originalSpawnCollect = common.spawnCollect;
+  const calls = [];
+  const privateProfile = JSON.stringify([[
+    2,
+    {
+      uniqueId: "private",
+      privateAccount: true,
+      avatarLarger: "https://cdn.example/avatar.jpg",
+    },
+  ]]);
+  const privateRepost = JSON.stringify([[
+    2,
+    {
+      uniqueId: "private",
+      privateAccount: true,
+      id: "repost-1",
+      author: { uniqueId: "creator", nickname: "Creator" },
+      desc: "Reposted clip",
+      video: { duration: 5, cover: "https://cdn.example/cover.jpg" },
+    },
+  ]]);
+  try {
+    common.spawnCollect = async (_bin, args) => {
+      calls.push(args);
+      if (args.includes("--simulate")) {
+        return {
+          code: 0,
+          stdout: args.at(-1).endsWith("/reposts") ? privateRepost : privateProfile,
+          stderr: "",
+        };
+      }
+      return {
+        code: 0,
+        stdout: JSON.stringify({ entries: [{ id: "post-1", title: "Private post", uploader: "private" }] }),
+        stderr: "",
+      };
+    };
+
+    const cookieOptions = { cookiesFromBrowser: "chrome" };
+    const avatar = await tiktok.list("https://www.tiktok.com/@private/avatar", cookieOptions);
+    assert.equal(avatar.entries.length, 1);
+    assert.equal(avatar.profile.isPrivate, true);
+
+    const reposts = await tiktok.list("https://www.tiktok.com/@private/reposts", cookieOptions);
+    assert.equal(reposts.entries.length, 1);
+    assert.equal(reposts.entries[0].title, "Reposted clip");
+
+    const posts = await tiktok.list("https://www.tiktok.com/@private", { ...cookieOptions, section: "posts" });
+    assert.equal(posts.profile.isPrivate, true);
+    assert.equal(posts.entries[0].title, "Private post");
+    assert.ok(calls.every((args) => args.includes("--cookies-from-browser") && args.includes("chrome")));
+
+    for (const options of [{}, cookieOptions]) {
+      calls.length = 0;
+      common.spawnCollect = async (_bin, args) => {
+        calls.push(args);
+        return {
+          code: 0,
+          stdout: JSON.stringify([[
+            2,
+            { uniqueId: "private", avatarLarger: "https://cdn.example/avatar.jpg" },
+          ]]),
+          stderr: "",
+        };
+      };
+      await assert.rejects(
+        () => tiktok.list("https://www.tiktok.com/@private/avatar", options),
+        /statusu müəyyən edilə bilmədi/i
+      );
+      assert.equal(calls.length, 1);
+    }
+
+    common.spawnCollect = async (_bin, args) => {
+      calls.push(args);
+      return { code: 0, stdout: privateProfile, stderr: "" };
+    };
+    await assert.rejects(
+      () => tiktok.list("https://www.tiktok.com/@private/avatar"),
+      /hesab gizlidir/i
+    );
+  } finally {
+    common.spawnCollect = originalSpawnCollect;
+  }
+});
+
+test("TikTok Highlights selection fails clearly without making a provider request", async () => {
+  const originalSpawnCollect = common.spawnCollect;
+  let calls = 0;
+  common.spawnCollect = async () => {
+    calls += 1;
+    return { code: 0, stdout: "[]", stderr: "" };
+  };
+  try {
+    await assert.rejects(
+      () => tiktok.list("https://www.tiktok.com/@private", { section: "highlights" }),
+      /TikTok-da Instagram Highlights bölməsi yoxdur/i
+    );
+    assert.equal(calls, 0);
+  } finally {
+    common.spawnCollect = originalSpawnCollect;
+  }
+});
+
 test("TikTok profile listing requires explicit public status before yt-dlp runs", async () => {
   const originalSpawnCollect = common.spawnCollect;
   const profileUrl = "https://www.tiktok.com/@example";
@@ -187,6 +291,125 @@ test("Instagram single-post listing rejects private and unknown account status",
         status === "private" ? /hesab gizlidir/i : /statusu müəyyən edilə bilmədi/i
       );
     }
+
+    let downloadArgs = [];
+    common.spawnCollect = async (_bin, args) => {
+      downloadArgs = args;
+      return {
+        code: 0,
+        stdout: JSON.stringify([[
+          2,
+          { user: { username: "private", is_private: true }, shortcode: "ABC" },
+        ]]),
+        stderr: "",
+      };
+    };
+    const privatePost = await instagram.list(url, { cookiesFromBrowser: "chrome" });
+    assert.equal(privatePost.entries.length, 1);
+    assert.ok(downloadArgs.includes("--cookies-from-browser"));
+    assert.ok(downloadArgs.includes("chrome"));
+  } finally {
+    common.spawnCollect = originalSpawnCollect;
+  }
+});
+
+test("Instagram profile sections list private profiles only with the selected browser session", async () => {
+  const originalSpawnCollect = common.spawnCollect;
+  const calls = [];
+  const privateInfo = JSON.stringify([[
+    2,
+    {
+      user: {
+        username: "private",
+        is_private: true,
+        profile_pic_url_hd: "https://cdn.example/instagram-avatar.jpg",
+      },
+    },
+  ]]);
+  try {
+    common.spawnCollect = async (_bin, args) => {
+      calls.push(args);
+      const url = args.at(-1);
+      if (url.endsWith("/info/")) {
+        return { code: 0, stdout: privateInfo, stderr: "" };
+      }
+      if (url.endsWith("/highlights/")) {
+        return {
+          code: 0,
+          stdout: JSON.stringify([[
+            2,
+            {
+              user: { username: "private", is_private: true },
+              highlight_id: "highlight-1",
+              title: "Private highlight",
+            },
+          ]]),
+          stderr: "",
+        };
+      }
+      if (url.endsWith("/reposts/")) {
+        return {
+          code: 0,
+          stdout: JSON.stringify([[
+            2,
+            {
+              user: { username: "private", is_private: true },
+              shortcode: "repost-1",
+              caption: "Private repost",
+            },
+          ]]),
+          stderr: "",
+        };
+      }
+      return {
+        code: 0,
+        stdout: JSON.stringify([[
+          2,
+          {
+            user: { username: "private", is_private: true },
+            shortcode: "post-1",
+            caption: "Private post",
+          },
+        ]]),
+        stderr: "",
+      };
+    };
+
+    const cookieOptions = { cookiesFromBrowser: "chrome" };
+    const avatar = await instagram.list("https://www.instagram.com/private/avatar/", cookieOptions);
+    assert.equal(avatar.entries.length, 1);
+    assert.equal(avatar.profile.isPrivate, true);
+
+    for (const [section, title] of [
+      ["posts", "Private post"],
+      ["highlights", "Private highlight"],
+      ["reposts", "Private repost"],
+    ]) {
+      const listed = await instagram.list(`https://www.instagram.com/private/${section}/`, {
+        ...cookieOptions,
+        section,
+      });
+      assert.equal(listed.profile.isPrivate, true);
+      assert.equal(listed.entries[0].title, title);
+    }
+    assert.ok(calls.every((args) => args.includes("--cookies-from-browser") && args.includes("chrome")));
+
+    calls.length = 0;
+    await assert.rejects(
+      () => instagram.list("https://www.instagram.com/private/avatar/"),
+      /cookie.*giriş təsdiqlənməlidir/i
+    );
+    assert.equal(calls.length, 1);
+
+    common.spawnCollect = async (_bin, args) => ({
+      code: 0,
+      stdout: JSON.stringify([[2, { user: { username: "private" } }]]),
+      stderr: "",
+    });
+    await assert.rejects(
+      () => instagram.list("https://www.instagram.com/private/avatar/", cookieOptions),
+      /statusu müəyyən edilə bilmədi/i
+    );
   } finally {
     common.spawnCollect = originalSpawnCollect;
   }

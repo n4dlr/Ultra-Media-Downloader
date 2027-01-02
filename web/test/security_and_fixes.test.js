@@ -10,6 +10,7 @@ const http = require("node:http");
 const { buildDownloadArgs, parseProgressLine, escapeYtDlpTemplate } = require("../lib/core");
 const { JobManager } = require("../lib/jobs");
 const { server, manager, validateRequestSecurity, isLoopbackBindHost } = require("../server");
+const common = require("../lib/providers/common");
 const tiktok = require("../lib/providers/tiktok");
 const youtube = require("../lib/providers/youtube");
 
@@ -153,6 +154,85 @@ test("POST /api/jobs accepts public accounts and rejects private or unknown stat
     assert.equal(enqueueCount, 1);
   } finally {
     tiktok.assertPublicItem = originalCheck;
+    manager.enqueue = originalEnqueue;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("POST /api/jobs permits a known private TikTok profile only with the selected browser session", async () => {
+  const originalSpawnCollect = common.spawnCollect;
+  const originalEnqueue = manager.enqueue;
+  const privateProfile = JSON.stringify([[
+    2,
+    {
+      uniqueId: "private",
+      privateAccount: true,
+      avatarLarger: "https://cdn.example/avatar.jpg",
+    },
+  ]]);
+  let profileResponse = privateProfile;
+  let queuedOptions = null;
+  let enqueueCount = 0;
+  common.spawnCollect = async (_bin, args) => ({
+    code: 0,
+    stdout: args.includes("--simulate")
+      ? profileResponse
+      : JSON.stringify({ entries: [{ id: "123", title: "Private video", uploader: "private" }] }),
+    stderr: "",
+  });
+  manager.enqueue = (_items, options) => {
+    enqueueCount += 1;
+    queuedOptions = options;
+    return [{ id: "private-job" }];
+  };
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = server.address().port;
+    const request = (options = {}) => new Promise((resolve, reject) => {
+      const body = JSON.stringify({
+        items: [{ url: "https://www.tiktok.com/@private/video/123" }],
+        options,
+      });
+      const req = http.request({
+        host: "127.0.0.1",
+        port,
+        path: "/api/jobs",
+        method: "POST",
+        headers: {
+          Host: `127.0.0.1:${port}`,
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+        },
+      }, (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => resolve({
+          status: res.statusCode,
+          body: JSON.parse(Buffer.concat(chunks).toString("utf8")),
+        }));
+      });
+      req.on("error", reject);
+      req.end(body);
+    });
+
+    const authorized = await request({ cookiesFromBrowser: "chrome" });
+    assert.equal(authorized.status, 201);
+    assert.equal(queuedOptions.cookiesFromBrowser, "chrome");
+
+    const withoutSession = await request();
+    assert.equal(withoutSession.status, 400);
+    assert.match(withoutSession.body.error, /cookie.*giriş təsdiqlənməlidir/i);
+
+    profileResponse = JSON.stringify([[
+      2,
+      { uniqueId: "private", avatarLarger: "https://cdn.example/avatar.jpg" },
+    ]]);
+    const unknownStatus = await request({ cookiesFromBrowser: "chrome" });
+    assert.equal(unknownStatus.status, 400);
+    assert.match(unknownStatus.body.error, /statusu müəyyən edilə bilmədi/i);
+    assert.equal(enqueueCount, 1);
+  } finally {
+    common.spawnCollect = originalSpawnCollect;
     manager.enqueue = originalEnqueue;
     await new Promise((resolve) => server.close(resolve));
   }

@@ -72,13 +72,15 @@ Brauzeri `http://127.0.0.1:3000` ünvanında açın. Yüklənən fayllar hostda 
 
 ### 1. Çoxplatformalı dəstək
 - **YouTube:** Tək video və playlist (`youtube.com`, `youtu.be`, `music.youtube.com`), `01 -`, `02 -` ardıcıl nömrələmə, dinamik `Maks` paralellik (maks. 200).
-- **TikTok:** Tək video (`@user/video/ID`, `vm.tiktok.com`, `vt.tiktok.com` — watermark-sız format üstünlüyü), foto karusellər, profil siyahısı, tam ölçülü DP (`avatarLarger`) və açıq hesabın **bütün repostları**.
-- **Instagram:** Reel, video/şəkil postu, karusel, tam ölçülü DP, **Highlights** (əvvəlcə ad + üz şəkli siyahısı, sonra seçib yükləmə) və açıq hesabın **bütün repostları**.
+- **TikTok:** Tək video (`@user/video/ID`, `vm.tiktok.com`, `vt.tiktok.com` — watermark-sız format üstünlüyü), foto karusellər, profil siyahısı, tam ölçülü DP (`avatarLarger`) və repostlar. Gizli profil üçün brauzer sessiyası yalnız hesab həmin profili görə bilirsə və məxfilik statusu məlumdursa istifadə olunur.
+- **Instagram:** Reel, video/şəkil postu, karusel, tam ölçülü DP, **Highlights** (əvvəlcə ad + üz şəkli siyahısı, sonra seçib yükləmə) və repostlar. Gizli profil üçün brauzer sessiyası yalnız hesab həmin profili görə bilirsə və məxfilik statusu məlumdursa istifadə olunur.
+- TikTok-da Instagram tipli **Highlights** bölməsi yoxdur; TikTok Stories ayrıca dəstəklənmir. Status naməlumdursa və ya seçilmiş sessiyanın giriş icazəsi çatmırsa, yükləmə dayandırılır.
 
-### 2. Yalnız açıq hesablar və Cookie qaydaları
-- **Gizli hesablara giriş:** Açıq statuslu və ya cookie/brauzer sessiyası ilə autentifikasiya edilmiş gizli profilə media yükləmək mümkündür. Status müəyyən edilmirsə yükləmə dayandırılır.
-- **Şifrə soruşulmur:** Heç vaxt login/parol saxlanılmır. İstifadəçi istəyə bağlı olaraq öz `cookies.txt` faylını və ya brauzer profilini (`chrome`, `firefox`, `edge`, `brave`, `safari`) seçə bilər.
-- **Xəbərdarlıq:** Avtomatlaşdırma hesabın məhdudlaşdırılmasına səbəb ola bilər — əsas hesabınızı istifadə etməyin. `429` və ya `checkpoint` gəldikdə növbə avtomatik dayanır.
+### 2. Hesaba qoşulma və Cookie qaydaları
+- UI-dakı rəsmi login linkindən Instagram/TikTok-a daxil olun, sonra giriş etdiyiniz brauzeri seçin. Tətbiq login/parol istəmir və saxlamır; sessiya lokal `yt-dlp` / `gallery-dl` proseslərinə ötürülür.
+- **Gizli hesablara giriş:** Cookie sessiyası həmin profili görmək icazəsinə malikdirsə media siyahısı alına bilər. Status məlum deyilsə yükləmə dayandırılır.
+- İstəyə bağlı olaraq öz `cookies.txt` faylınızı və ya brauzer profilini (`chrome`, `firefox`, `edge`, `brave`, `safari`) seçə bilərsiniz.
+- **Xəbərdarlıq:** Avtomatlaşdırma hesabın məhdudlaşdırılmasına səbəb ola bilər. `429` və ya `checkpoint` gəldikdə növbə avtomatik dayanır.
 - **Şəbəkə təhlükəsizliyi:** `HOST` dəyişəni ilə server şəbəkəyə açılanda cookie funksiyaları avtomatik söndürülür.
 
 ### 3. MP3 çevirmə (onlayn + lokal fayl)
@@ -116,7 +118,7 @@ Brauzeri `http://127.0.0.1:3000` ünvanında açın. Yüklənən fayllar hostda 
 - **Video / Profil / Çevirici (MP3) / WhatsApp / Tarixçə / Öz hesabımın arxivi** tabları, link sahəsində avtomatik platforma + tip nişanı.
 - **Profil kartı:** Avatar, ad, açıq/gizli status nişanı, limit seçimi (`50 / 200 / hamısı`) və səhifələmə (`Daha çox yüklə`).
 - Yükləmə tarixçəsi OS-in istifadəçi data qovluğunda JSON Lines kimi saxlanır; axtarış, platforma filtri, qovluq açma, təkrar yükləmə və tarixçəni fayllara toxunmadan təmizləmə mövcuddur. Cookie faylının yolu və cookie/token məlumatı tarixçəyə yazılmır.
-- Instagram/TikTok-un rəsmi hesab data-exportundan çıxarılmış followers/following JSON fayllarını lokal brauzerdə oxuyur; siyahı axtarılır, seçilir və arxivdəki username, profil URL-i, əlaqə növü və tarix CSV/JSON kimi endirilir. Seçilən hesabların posts, highlights, repostlar və ya profil şəkli bölməsini yükləmək üçün profil linkləri serverə göndərilir; CSV/JSON ixracı brauzerdə baş verir. ZIP-i əvvəlcə öz cihazında açmaq lazımdır. Limit: hər JSON 50 MB, cəmi 150 MB, 100.000 qeyd və bir dəfədə maksimum 20 profil.
+- Instagram/TikTok-un rəsmi hesab data-exportundan çıxarılmış followers/following JSON fayllarını lokal brauzerdə oxuyur; siyahı axtarılır, seçilir və arxivdəki username, profil URL-i, əlaqə növü və tarix CSV/JSON kimi endirilir. Seçilən hesabların mövcud profil bölmələrini yükləmək üçün profil linkləri serverə göndərilir; gizli profil yalnız seçilmiş sessiyanın real giriş icazəsi olduqda və statusu məlum olduqda işləyir. CSV/JSON ixracı brauzerdə baş verir. ZIP-i əvvəlcə öz cihazında açmaq lazımdır. Limit: hər JSON 50 MB, cəmi 150 MB, 100.000 qeyd və bir dəfəyə maksimum 20 profil.
 - Tünd/Açıq tema, `320px+` responsiv dizayn, klaviatura ilə istifadə, yüklənməyən thumbnail-lər üçün placeholder.
 
 ---
@@ -168,9 +170,9 @@ Brauzeri `http://127.0.0.1:3000` ünvanında açın. Yüklənən fayllar hostda 
 
 | Funksiya | Vəziyyət | Qeyd |
 |---|---|---|
-| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **54 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
+| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **58 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
 | JSONL yükləmə tarixçəsi | **İşləyir** | Axtarış/platforma filtri, yenidən yükləmə, qovluq açma və qeydləri silib media fayllarını saxlama test olunub |
-| Öz hesabının Instagram/TikTok data-export siyahısı və seçilmiş profil yükləmə | **İşləyir** | Followers/following JSON-u brauzerdə parse, CSV/JSON ixrac və seçilmiş hesabların profil bölməsinə yükləmə; cookie verilərsə gizli giriş məhdudiyyəti tətbiq olunur |
+| Öz hesabının Instagram/TikTok data-export siyahısı və seçilmiş profil yükləmə | **İşləyir** | Followers/following JSON-u brauzerdə parse və CSV/JSON ixrac; seçilmiş profillərə yükləmə sorğusu verilir, gizli profildə platformanın sessiya icazəsi və məlum statusu tələb olunur |
 | Python desktop testləri | **İşləyir (5/5)** | `python3 -m unittest discover -s tests -v` |
 | `yt-dlp` TikTok profil siyahısı (`--simulate`) | **İşləyir** | `yt-dlp 2026.12.12` ilə sınanıb (`tiktok:effect/sound/tag` upstream broken) |
 | `gallery-dl` TikTok DP & repostlar (`--simulate`) | **İşləyir** | `gallery-dl 1.32.23` ilə sınanıb |
