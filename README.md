@@ -58,6 +58,14 @@ cd web
 npm start     # http://127.0.0.1:3000
 ```
 
+### Docker
+
+```bash
+docker compose up --build
+```
+
+Brauzeri `http://127.0.0.1:3000` ünvanında açın. Yüklənən fayllar hostda `./downloads/` qovluğuna yazılır.
+
 ---
 
 ## 🌟 v5.1.0 Web — İmkanlar
@@ -191,6 +199,7 @@ python3 -m unittest discover -s tests -v
 Ultra-Media-Downloader/
 ├── setup.sh / start.sh                  # Linux & macOS setup və başlatma
 ├── setup.bat / start.bat                # Windows setup və başlatma
+├── Dockerfile / docker-compose.yml      # Lokal Docker işə salma
 ├── web/                                 # v5.1.0 Web (Node.js + HTML/CSS/JS)
 │   ├── server.js                        # HTTP, CSRF/Host guard, SSE, API ucları
 │   ├── lib/
