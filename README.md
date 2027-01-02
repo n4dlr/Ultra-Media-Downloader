@@ -7,7 +7,7 @@
 ![Version](https://img.shields.io/badge/version-v5.1.0_Web_%2B_v3.0_Desktop-ef4444?style=for-the-badge)
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=node.js&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/npm_dependencies-0-38bdf8?style=for-the-badge)
-![Tests](https://img.shields.io/badge/tests-44_Node_%2B_5_Python-informational?style=for-the-badge)
+![Tests](https://img.shields.io/badge/tests-48_Node_%2B_5_Python-informational?style=for-the-badge)
 ![Python](https://img.shields.io/badge/Python-3.10%2B_Tkinter-3776ab?style=for-the-badge&logo=python&logoColor=white)
 
 </div>
