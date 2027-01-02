@@ -299,6 +299,9 @@ async function list(rawUrl, options = {}) {
   }
 
   const type = options.section || detectType(targetUrl);
+  if (type === "highlights") {
+    throw new Error("TikTok-da Instagram Highlights bölməsi yoxdur; TikTok Stories ayrıca dəstəklənmir.");
+  }
   const username = extractUsername(targetUrl);
   const cookieArgs = buildCookieArgs(options);
   const limit = Number.parseInt(options.limit, 10);
@@ -329,7 +332,7 @@ async function list(rawUrl, options = {}) {
       throw new Error(classified.message || res.stderr.split(/\r?\n/).filter(Boolean).pop() || "TikTok məlumatı alınmadı.");
     }
     const parsed = parseTikTokGalleryDlEntries(res.stdout, gUrl, type);
-    assertTikTokPublic(parsed.privacy);
+    assertTikTokAuthenticatedAccess(parsed.privacy, options);
     return {
       platform: "tiktok",
       type,
