@@ -45,6 +45,8 @@
     accountExportClearSelection: document.getElementById("btn-account-export-clear-selection"),
     accountExportCsv: document.getElementById("btn-account-export-csv"),
     accountExportJson: document.getElementById("btn-account-export-json"),
+    accountExportSection: document.getElementById("account-export-section"),
+    accountExportDownload: document.getElementById("btn-account-export-download"),
     accountExportCount: document.getElementById("account-export-count"),
     accountExportList: document.getElementById("account-export-list"),
     accountExportPrev: document.getElementById("btn-account-export-prev"),
@@ -348,6 +350,7 @@
       `${selectedEntries.length.toLocaleString("az-AZ")} seçilib · ${accountExportEntries.length.toLocaleString("az-AZ")} ümumi qeyd · ${filteredCount.toLocaleString("az-AZ")} filtr nəticəsi`;
     els.accountExportCsv.disabled = selectedEntries.length === 0;
     els.accountExportJson.disabled = selectedEntries.length === 0;
+    if (els.accountExportDownload) els.accountExportDownload.disabled = selectedEntries.length === 0;
   }
 
   function renderAccountExportEntries() {
@@ -455,6 +458,86 @@
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }
+
+  async function downloadSelectedAccountProfiles() {
+    const api = window.UmdAccountExport;
+    const selectedEntries = accountExportEntries.filter((entry) => selectedAccountExportKeys.has(entry.key));
+    if (!api || !selectedEntries.length) return;
+
+    let targets;
+    try {
+      targets = api.buildProfileTargets(selectedEntries, els.accountExportSection.value);
+    } catch (err) {
+      els.accountExportStatus.textContent = err.message || "Seçilən profillər hazırlandı.";
+      toast(err.message || "Profil siyahısı hazırlana bilmədi.", "err");
+      return;
+    }
+
+    const opts = getOptions();
+    els.accountExportDownload.disabled = true;
+    els.accountExportStatus.textContent = `${targets.length} profil yoxlanır və siyahısı hazırlanır…`;
+
+    const mediaItems = [];
+    const errors = [];
+    for (let i = 0; i < targets.length; i += 2) {
+      const batch = targets.slice(i, i + 2);
+      await Promise.all(batch.map(async (target) => {
+        try {
+          const data = await api("/api/profile/list", {
+            method: "POST",
+            body: JSON.stringify({
+              url: target.url,
+              section: target.section,
+              limit: 50,
+              cursor: 1,
+              cookiesFile: opts.cookiesFile,
+              cookiesFromBrowser: opts.cookiesFromBrowser,
+            }),
+          });
+          for (const item of Array.isArray(data.entries) ? data.entries : []) {
+            mediaItems.push(item);
+          }
+        } catch (err) {
+          errors.push(`@${target.username}: ${err.message || "Profil siyahısı alınmadı."}`);
+        }
+      }));
+    }
+
+    if (!mediaItems.length) {
+      els.accountExportStatus.textContent = errors.length
+        ? errors.join(" ")
+        : "Seçilən profillərdə yüklənəcək media tapılmadı.";
+      els.accountExportDownload.disabled = false;
+      toast("Yüklənəcək media tapılmadı.", "err");
+      return;
+    }
+
+    const uniqueItems = new Map();
+    for (const item of mediaItems) {
+      if (!item || typeof item.url !== "string") continue;
+      uniqueItems.set(item.url, item);
+    }
+
+    try {
+      await api("/api/jobs", {
+        method: "POST",
+        body: JSON.stringify({
+          platform: els.accountExportPlatform.value,
+          zip: false,
+          items: Array.from(uniqueItems.values()),
+          options: opts,
+        }),
+      });
+      els.accountExportStatus.textContent =
+        `${uniqueItems.size} media seçilib və yükləmə növbəsinə əlavə edildi.${errors.length ? ` ${errors.length} profilə baxıla bilmədi.` : ""}`;
+      toast(`${uniqueItems.size} media növbəyə əlavə edildi.`, "ok");
+    } catch (err) {
+      els.accountExportStatus.textContent = err.message || "Seçilən media yükləməyə əlavə edilmədi.";
+      toast(err.message || "Yükləmə əlavə edilmədi.", "err");
+    } finally {
+      els.accountExportDownload.disabled = false;
+    }
   }
 
   function syncFormatUi(fmt) {
@@ -1413,6 +1496,9 @@
   }
   if (els.accountExportCsv) els.accountExportCsv.addEventListener("click", () => downloadAccountExport("csv"));
   if (els.accountExportJson) els.accountExportJson.addEventListener("click", () => downloadAccountExport("json"));
+  if (els.accountExportDownload) {
+    els.accountExportDownload.addEventListener("click", downloadSelectedAccountProfiles);
+  }
   if (els.accountExportPrev) {
     els.accountExportPrev.addEventListener("click", () => {
       accountExportPageIndex = Math.max(0, accountExportPageIndex - 1);

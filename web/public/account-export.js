@@ -5,6 +5,7 @@
   const MAX_TOTAL_BYTES = 150 * 1024 * 1024;
   const MAX_FILES = 200;
   const MAX_RECORDS = 100000;
+  const MAX_PROFILE_SELECTION = 20;
 
   function relationFromKey(key) {
     const normalized = String(key || "").toLowerCase().replace(/[^a-z]/g, "");
@@ -217,15 +218,40 @@
     return `${JSON.stringify(exportRows(entries), null, 2)}\n`;
   }
 
+  function buildProfileTargets(entries, section) {
+    if (!["posts", "highlights", "reposts", "avatar"].includes(section)) {
+      throw new Error("Yüklənəcək profil bölməsini seçin.");
+    }
+    const selected = Array.isArray(entries) ? entries.slice(0, MAX_PROFILE_SELECTION) : [];
+    if (!selected.length) throw new Error("Ən azı bir hesab seçin.");
+    if ((Array.isArray(entries) ? entries.length : 0) > MAX_PROFILE_SELECTION) {
+      throw new Error(`Bir dəfəyə maksimum ${MAX_PROFILE_SELECTION} profil yüklənə bilər.`);
+    }
+    const unique = new Map();
+    for (const entry of selected) {
+      if (!entry || !entry.username || !["instagram", "tiktok"].includes(entry.platform)) continue;
+      const username = String(entry.username).trim().replace(/^@/, "");
+      if (!username) continue;
+      const url = entry.platform === "instagram"
+        ? `https://www.instagram.com/${encodeURIComponent(username)}/`
+        : `https://www.tiktok.com/@${encodeURIComponent(username)}`;
+      unique.set(`${entry.platform}:${username.toLocaleLowerCase("en-US")}`, { platform: entry.platform, username, url, section });
+    }
+    if (!unique.size) throw new Error("Seçilən hesabların profil linki hazırlana bilmədi.");
+    return Array.from(unique.values());
+  }
+
   const api = {
     MAX_FILE_BYTES,
     MAX_TOTAL_BYTES,
     MAX_FILES,
     MAX_RECORDS,
+    MAX_PROFILE_SELECTION,
     parseDocuments,
     parseFiles,
     toCsv,
     toJson,
+    buildProfileTargets,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.UmdAccountExport = api;

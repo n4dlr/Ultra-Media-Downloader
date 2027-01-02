@@ -88,6 +88,15 @@ function assertTikTokPublic(privacy) {
   }
 }
 
+function assertTikTokAuthenticatedAccess(privacy, options = {}) {
+  if (!privacy.known) {
+    throw new Error("TikTok hesabının açıq/gizli statusu müəyyən edilə bilmədi. Yükləmə dayandırıldı.");
+  }
+  if (privacy.isPrivate && !common.hasCookieAuthentication(options)) {
+    throw new Error("Bu hesab gizlidir. Cookie və ya brauzer cookieləri ilə giriş təsdiqlənməlidir.");
+  }
+}
+
 async function checkTikTokProfilePrivacy(username, options = {}) {
   if (!username) {
     throw new Error("TikTok profilinin istifadəçi adı müəyyən edilmədi. Yükləmə dayandırıldı.");
@@ -100,7 +109,7 @@ async function checkTikTokProfilePrivacy(username, options = {}) {
     throw new Error(classified.message || "TikTok hesabının statusu yoxlanılmadı. Yükləmə dayandırıldı.");
   }
   const parsed = parseTikTokGalleryDlEntries(res.stdout, `https://www.tiktok.com/@${username}/avatar`, "avatar");
-  assertTikTokPublic(parsed.privacy);
+  assertTikTokAuthenticatedAccess(parsed.privacy, options);
   return parsed;
 }
 
@@ -354,7 +363,7 @@ async function list(rawUrl, options = {}) {
   const parsed = parseTikTokYtDlpJson(res.stdout, targetUrl);
   if (type === "profile" || type === "posts") {
     parsed.profile = verifiedProfile || parsed.profile;
-    if (parsed.profile) parsed.profile.isPrivate = false;
+    if (parsed.profile && !parsed.profile.isPrivate) parsed.profile.isPrivate = verifiedProfile ? verifiedProfile.isPrivate : null;
   }
   return {
     platform: "tiktok",
@@ -456,6 +465,7 @@ module.exports = {
   extractUsername,
   checkTikTokPrivacy,
   assertTikTokPublic,
+  assertTikTokAuthenticatedAccess,
   checkTikTokProfilePrivacy,
   parseTikTokGalleryDlEntries,
   parseTikTokYtDlpJson,

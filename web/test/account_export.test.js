@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { MAX_FILE_BYTES, parseDocuments, parseFiles, toCsv, toJson } = require("../public/account-export");
+const { MAX_FILE_BYTES, MAX_PROFILE_SELECTION, parseDocuments, parseFiles, toCsv, toJson, buildProfileTargets } = require("../public/account-export");
 
 test("parses Instagram followers and following JSON from an official export", () => {
   const entries = parseDocuments([
@@ -109,4 +109,18 @@ test("exports selected entries as formula-safe CSV or minimal JSON", () => {
     profileUrl: "https://www.instagram.com/=1%2B1/",
     timestamp: "1700000000",
   }]);
+});
+
+test("builds bounded Instagram and TikTok profile targets for selected export entries", () => {
+  const targets = buildProfileTargets([
+    { platform: "instagram", username: "alice", relation: "followers" },
+    { platform: "tiktok", username: "bob", relation: "following" },
+  ], "posts");
+  assert.deepEqual(targets, [
+    { platform: "instagram", username: "alice", url: "https://www.instagram.com/alice/", section: "posts" },
+    { platform: "tiktok", username: "bob", url: "https://www.tiktok.com/@bob", section: "posts" },
+  ]);
+  assert.throws(() => buildProfileTargets([], "posts"), /ən azı bir hesab/i);
+  assert.throws(() => buildProfileTargets([{ platform: "instagram", username: "alice" }], "bad"), /bölməsini seçin/i);
+  assert.equal(MAX_PROFILE_SELECTION, 20);
 });

@@ -443,7 +443,7 @@
         </div>
         <p class="muted small account-export-note">
           Instagram və ya TikTok-dan rəsmi data-exportu endirib ZIP-i cihazında aç. Aşağıda followers/following JSON fayllarını seç.
-          Fayllar yalnız bu brauzerdə oxunur; serverə, hesaba və ya başqa istifadəçilərin profillərinə sorğu göndərilmir.
+          Fayllar yalnız bu brauzerdə oxunur. CSV/JSON faylları serverə göndərilmir. “Seçilən profilləri yüklə” seçimi yalnız seçilmiş profil linklərinə media siyahısı sorğusu göndərir; gizli profillər üçün cookies.txt və ya brauzer cookieləri seçilməlidir.
           İxrac yalnız rəsmi arxivdəki istifadəçi adı, profil linki və tarix məlumatlarını ehtiva edir. Limit: hər JSON 50 MB, cəmi 150 MB və 100.000 qeyd.
         </p>
         <div class="options-grid">
@@ -480,6 +480,18 @@
           <button type="button" class="btn btn-secondary btn-sm" id="btn-account-export-clear-selection">Seçimi sil</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-account-export-csv" disabled>Seçilənləri CSV et</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-account-export-json" disabled>Seçilənləri JSON et</button>
+        </div>
+        <div class="options-grid account-export-download">
+          <label class="field">
+            <span>Seçilən hesabların bölməsi</span>
+            <select id="account-export-section" class="input">
+              <option value="posts">Posts / videolar</option>
+              <option value="highlights">Highlights</option>
+              <option value="reposts">Repostlar</option>
+              <option value="avatar">Profil şəkli</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-primary" id="btn-account-export-download" disabled>Seçilən profilləri yüklə</button>
         </div>
         <p id="account-export-count" class="small muted" aria-live="polite"></p>
         <div id="account-export-list" class="account-export-list" aria-live="polite"></div>
