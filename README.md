@@ -1,233 +1,262 @@
 <div align="center">
 
-# 🎬 Ultra Media Downloader — YouTube, TikTok & Instagram (v5.1.0)
+# Ultra Media Downloader
 
-**YouTube, TikTok və Instagram video, karusel, profil şəkli (DP), highlight və repostlarını MP4, MP3, WAV və ya ZIP64 kimi — birbaşa hədəf qovluğa, maksimum nəzarətlə yüklə.**
+YouTube, TikTok və Instagram media yükləyicisi və lokal media alətləri
 
-![Version](https://img.shields.io/badge/version-v5.1.0_Web_%2B_v3.0_Desktop-ef4444?style=for-the-badge)
-![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=node.js&logoColor=white)
-![Dependencies](https://img.shields.io/badge/npm_dependencies-0-38bdf8?style=for-the-badge)
-![Tests](https://img.shields.io/badge/tests-54_Node_%2B_5_Python-informational?style=for-the-badge)
-![Python](https://img.shields.io/badge/Python-3.10%2B_Tkinter-3776ab?style=for-the-badge&logo=python&logoColor=white)
+![Web versiyası](https://img.shields.io/badge/Web-5.1.0-2563eb)
+![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white)
+![npm runtime dependency](https://img.shields.io/badge/npm_runtime_dependencies-0-38bdf8)
+![CI](https://img.shields.io/badge/CI-Node_18%2F20%2F22-blue)
 
 </div>
 
----
+Ultra Media Downloader lokal işləyən, Azərbaycan dilində Node.js web tətbiqidir. Yükləmələr üçün sistemdəki `yt-dlp`, `gallery-dl`, `ffmpeg` və `ffprobe` alətlərindən istifadə edir. Node.js tərəfinə npm runtime dependency əlavə edilmir.
 
-## ✨ Niyə bu layihə?
+> **Vacib:** Tətbiq WhatsApp-a qoşulmur və ora avtomatik göndəriş etmir. Yalnız cihazınızda paylaşmağa hazır media faylı hazırlayır.
 
-İki versiya bir repoda — müasir çoxplatformalı **brauzer interfeysi (`v5.1.0 Web`)** və klassik **masaüstü proqram (`v3.0 Desktop`, yalnız YouTube)**:
+## Mündəricat
 
-| Xüsusiyyət | 🌐 v5.1.0 Web (`web/`) | 🖥️ v3.0 Desktop (`.py`) |
-|---|---|---|
-| **Platformalar** | **YouTube, TikTok, Instagram** | Yalnız YouTube |
-| **Texnologiya** | Node.js 18+ + HTML/CSS/JS | Python 3.10+ + Tkinter |
-| **npm / xarici dependency** | **0 (`npm install` lazım deyil)** | Standart kitabxana |
-| **Media növləri** | Video, Playlist, Karusel, DP, Highlights, Repostlar | Video, Playlist |
-| **MP3 & ZIP ixracı** | **128/192/320 kbps + Lokal MP3 çevirici + Axınlı ZIP64** | MP3 / WAV |
-| **Paralel yükləmə** | YouTube: maks. 200 · TikTok: maks. 3 · Instagram: 1 + fasilə | 1–10 |
-| **Canlı proqres** | **SSE** (faiz, sürət, ETA, ZIP mərhələsi, filtr tabları) | Tkinter cədvəli |
-| **Tema & Responsiv** | Tünd / Açıq, `320px+` mobil-dostu | Tünd / Açıq |
+- [İmkanlar və platforma məhdudiyyətləri](#imkanlar-və-platforma-məhdudiyyətləri)
+- [Tələblər](#tələblər)
+- [Quraşdırma və başlatma](#quraşdırma-və-başlatma)
+- [Instagram və TikTok sessiyası](#instagram-və-tiktok-sessiyası)
+- [Hesab arxivi və ZIP yükləmə](#hesab-arxivi-və-zip-yükləmə)
+- [WhatsApp üçün lokal fayl hazırlığı](#whatsapp-üçün-lokal-fayl-hazırlığı)
+- [Digər web imkanları](#digər-web-imkanları)
+- [API](#api)
+- [Məxfilik və təhlükəsizlik qeydləri](#məxfilik-və-təhlükəsizlik-qeydləri)
+- [Testlər və yoxlama statusu](#testlər-və-yoxlama-statusu)
+- [Layihə strukturu](#layihə-strukturu)
+- [İstifadə qaydaları](#istifadə-qaydaları)
 
----
+## İmkanlar və platforma məhdudiyyətləri
 
-## 🚀 Tez başlanğıc
+### YouTube
 
-### Linux / macOS
+- Tək video və playlist yükləmə.
+- MP4 video, MP3 və WAV çıxışı; MP3 üçün 128, 192 və ya 320 kbps seçimi.
+- Vaxt aralığı və subtitr seçimləri.
+
+### TikTok
+
+- Video, foto/karusel, profil postları, profil şəkli (DP) və repost siyahısı.
+- Profilin qorunan məzmununa giriş yalnız seçilmiş brauzer sessiyası həmin hesaba həqiqətən icazə verirsə mümkündür.
+- Highlights və Stories siyahılama/yükləmə funksiyası yoxdur.
+
+### Instagram
+
+- Reel, post/karusel, profil şəkli (DP), Highlights və repost siyahısı.
+- Story-lərin hamısını göstərən profil səviyyəli arxiv və yükləmə funksiyası yoxdur. Story üçün ayrıca UI axını da yoxdur.
+- Profilin qorunan məzmununa giriş yalnız seçilmiş brauzer sessiyası həmin hesaba həqiqətən icazə verirsə mümkündür.
+
+### Qorunan profil üçün ümumi qayda
+
+Instagram və TikTok profil əməliyyatlarında hesabın açıq/gizli statusu cavabdan aydın müəyyən edilməlidir. Status naməlumdursa, yükləmə başlamır. Hesab gizlidirsə, brauzer sessiyası və ya `cookies.txt` seçilməlidir; cookie seçimi giriş icazəsinin olduğuna zəmanət vermir. Platforma sessiyanı qəbul etməsə və ya məzmunu göstərməsə, tətbiq yükləməni edə bilməz.
+
+Platformaların extractor və giriş qaydaları dəyişə bildiyinə görə məxfilik statusunun canlı cavabda tapılması və gizli profil yükləmələri ayrıca canlı sınaq tələb edir; bu README-də canlı Instagram/TikTok hesabında yoxlanılmış kimi təqdim edilmir.
+
+## Tələblər
+
+| Alət | Lazımdır? | İstifadə |
+|---|---:|---|
+| Node.js 18 və ya daha yeni | Bəli | Web serveri və testlər |
+| `yt-dlp` | Bəli | YouTube, video/Reel və audio çıxarışı |
+| `gallery-dl` | Bəli | Instagram/TikTok siyahıları, şəkillər, DP, Highlights və repostlar |
+| `ffmpeg` | Bəli | Media çevirmələri, kəsmə, WhatsApp faylları |
+| `ffprobe` | Bəli | Lokal fayl növü və media məlumatlarının yoxlanması |
+| Python 3.10+ və Tkinter | Yalnız Desktop versiyası | Ayrı Python/Tkinter masaüstü tətbiqi |
+
+Web tətbiqində npm dependency yoxdur; `npm install` tələb olunmur. `gallery-dl` quraşdırılması üçün Python/pip istifadə edilə bilər, lakin bu, Node.js dependency-si deyil.
+
+## Quraşdırma və başlatma
+
+### Linux və macOS
 
 ```bash
-git clone https://github.com/n4dlr/Ultra-Media-Downloader
+git clone https://github.com/n4dlr/Ultra-Media-Downloader.git
 cd Ultra-Media-Downloader
 chmod +x setup.sh start.sh
-
-./setup.sh    # Node.js, yt-dlp, ffmpeg və gallery-dl yoxlayır & testləri işə salır
-./start.sh    # Serveri başladıb brauzerdə http://127.0.0.1:3000 açır
+./setup.sh
+./start.sh
 ```
 
-> Brauzeri avtomatik açmamaq üçün: `NO_OPEN=1 ./start.sh`
+`setup.sh` lazımi proqramları yoxlayır və web testlərini işə salır. Bəzi hallarda `yt-dlp` və ya `gallery-dl` quraşdırmasını təsdiqləməyi təklif edə bilər. Server standart olaraq `http://127.0.0.1:3000` ünvanında açılır.
+
+Yükləmə qovluğu standart olaraq `~/Downloads/Ultra Media Downloader` olur. Əvvəldən `~/Downloads/YouTube Ultra` qovluğu varsa, tətbiq həmin qovluqdan istifadəni davam etdirir. Hədəf qovluğu UI-dan dəyişmək mümkündür.
+
+Brauzerin avtomatik açılmasını söndürmək:
+
+```bash
+NO_OPEN=1 ./start.sh
+```
 
 ### Windows
 
-1. **`setup.bat`** faylını işə sal (`Node.js`, `yt-dlp`, `ffmpeg`, `gallery-dl` yoxlayır və testləri işə salır).
-2. **`start.bat`** ilə serveri başlat və brauzerdə `http://127.0.0.1:3000` aç.
+1. `setup.bat` faylını işə salın. Skript Node.js və media alətlərini yoxlayıb web testlərini başladır.
+2. `start.bat` faylını işə salın.
+3. Brauzerdə `http://127.0.0.1:3000` ünvanını açın.
 
-### Əl ilə (yalnız Web)
+### Əl ilə başlatma
 
 ```bash
 cd web
-npm start     # http://127.0.0.1:3000
+npm start
 ```
 
-### Docker
+Port və bind ünvanı `PORT` və `HOST` environment dəyişənləri ilə təyin edilə bilər:
 
 ```bash
-docker compose up --build
+PORT=3001 npm start
 ```
 
-Brauzeri `http://127.0.0.1:3000` ünvanında açın. Yüklənən fayllar hostda `./downloads/` qovluğuna yazılır.
+Tətbiqi şəxsi cihazda lokal istifadə üçün nəzərdə tutulub. `HOST`-u şəbəkəyə açmaq autentifikasiya və ya təhlükəsiz uzaqdan istifadə qurmur; cookie funksiyaları loopback olmayan bind ünvanında söndürülür.
 
----
+## Instagram və TikTok sessiyası
 
-## 🌟 v5.1.0 Web — İmkanlar
+1. UI-dakı rəsmi Instagram və ya TikTok login keçidini açıb həmin platformaya brauzerdə daxil olun.
+2. Tətbiqə qayıdıb **Instagram / TikTok hesabına qoşul** bölməsində eyni brauzeri seçin. Alternativ olaraq öz `cookies.txt` faylınızın yolunu verin.
+3. Profil linkini və istədiyiniz əməliyyatı seçin.
 
-### 1. Çoxplatformalı dəstək
-- **YouTube:** Tək video və playlist (`youtube.com`, `youtu.be`, `music.youtube.com`), `01 -`, `02 -` ardıcıl nömrələmə, dinamik `Maks` paralellik (maks. 200).
-- **TikTok:** Tək video (`@user/video/ID`, `vm.tiktok.com`, `vt.tiktok.com` — watermark-sız format üstünlüyü), foto karusellər, profil siyahısı, tam ölçülü DP (`avatarLarger`) və repostlar. Gizli profil üçün brauzer sessiyası yalnız hesab həmin profili görə bilirsə və məxfilik statusu məlumdursa istifadə olunur.
-- **Instagram:** Reel, video/şəkil postu, karusel, tam ölçülü DP, **Highlights** (əvvəlcə ad + üz şəkli siyahısı, sonra seçib yükləmə) və repostlar. Gizli profil üçün brauzer sessiyası yalnız hesab həmin profili görə bilirsə və məxfilik statusu məlumdursa istifadə olunur.
-- TikTok-da Instagram tipli **Highlights** bölməsi yoxdur; TikTok Stories ayrıca dəstəklənmir. Status naməlumdursa və ya seçilmiş sessiyanın giriş icazəsi çatmırsa, yükləmə dayandırılır.
+Tətbiqdə istifadəçi adı/parol forması yoxdur; parol tətbiqə ötürülmür və saxlanılmır. Seçilən browser cookie-si lokal `yt-dlp`/`gallery-dl` prosesinə istifadə üçün verilir. Cookie faylını paylaşmayın və repozitoriyaya əlavə etməyin.
 
-### 2. Hesaba qoşulma və Cookie qaydaları
-- UI-dakı rəsmi login linkindən Instagram/TikTok-a daxil olun, sonra giriş etdiyiniz brauzeri seçin. Tətbiq login/parol istəmir və saxlamır; sessiya lokal `yt-dlp` / `gallery-dl` proseslərinə ötürülür.
-- **Gizli hesablara giriş:** Cookie sessiyası həmin profili görmək icazəsinə malikdirsə media siyahısı alına bilər. Status məlum deyilsə yükləmə dayandırılır.
-- İstəyə bağlı olaraq öz `cookies.txt` faylınızı və ya brauzer profilini (`chrome`, `firefox`, `edge`, `brave`, `safari`) seçə bilərsiniz.
-- **Xəbərdarlıq:** Avtomatlaşdırma hesabın məhdudlaşdırılmasına səbəb ola bilər. `429` və ya `checkpoint` gəldikdə növbə avtomatik dayanır.
-- **Şəbəkə təhlükəsizliyi:** `HOST` dəyişəni ilə server şəbəkəyə açılanda cookie funksiyaları avtomatik söndürülür.
+> Avtomatlaşdırılmış sorğular platformanın 429 limitinə və ya təhlükəsizlik yoxlamasına səbəb ola bilər. Belə halda bir müddət gözləyin; tez-tez təkrar cəhd etməyin.
 
-### 3. MP3 çevirmə (onlayn + lokal fayl)
-- YouTube, TikTok və Instagram videoları üçün **128 / 192 / 320 kbps** MP3 çıxışı, başlıq/müəllif metadata-sı və üz şəkli.
-- **Çevirici (MP3)** tabı ilə lokal video/audio fayllarını (`POST /api/convert`) birbaşa diskə axınla yükləyib `ffmpeg` ilə MP3-ə çevirmə.
-- Səsi olmayan videolarda aydın xəta mesajı qaytarılır.
+## Hesab arxivi və ZIP yükləmə
 
-### 4. Dependency-siz axınlı ZIP64 ixracı
-- Struktur: `platform_username_tip_YYYY-MM-DD.zip`
-  - `videos/`
-  - `images/`
-  - `audio/`
-  - `manifest.json` (orijinal link, müəllif, tarix, fayl adı, status, xəta səbəbi)
-- `STORE` metodu, axınlı yazma (RAM-a tam yükləmədən), **ZIP64**, UTF-8 adlar, CRC32, əvvəlcə `.tmp` kimi yazılıb sonda atomik ad dəyişmə.
-- Bir element alınmasa qalanları davam edir; sonda məs. `48/50 hazır, 2 xəta` göstərilir və uğursuz elementləri təkrar cəhd etmək olur.
+**Öz hesabımın arxivi** bölməsi Instagram və ya TikTok-un rəsmi data-exportundan çıxarılmış followers/following JSON fayllarını birbaşa brauzerdə oxuyur.
 
-### 5. WhatsApp status
-- Lokal videoları **1080×1920 (9:16)** status ölçüsünə, bulanıq fon, qara haşiyə və ya mərkəz kəsmə rejimlərindən biri ilə hazırlayır.
-- Maksimum hissə müddəti konfiqurasiya faylında (`web/config/whatsapp.json`) 90 saniyədir və hər hissə `<16 MB` MP4/H.264/AAC/yuv420p/+faststart çıxarır.
-- 3 dəqiqəlik video avtomatik olaraq `part_01.mp4` və `part_02.mp4` kimi ardıcıl hissələrə bölünür.
-- WhatsApp-ın libwebp dəstəyinin mövcudluğu `/api/health` nəticəsində göstərilir.
+- ZIP-i əvvəlcə öz cihazınızda açın və uyğun JSON fayllarını seçin.
+- Siyahıda axtarış, followers/following filtri, hesab seçimi və CSV/JSON ixrac mövcuddur. CSV/JSON ixracı brauzerdə hazırlanır; həmin fayllar serverə yüklənmir.
+- Seçilmiş profillərin posts, repostlar və ya DP bölməsinə, Instagram profillərində isə Highlights bölməsinə baxıb uyğun media varsa yükləmə növbəsinə əlavə etmək olar. Bir dəfəlik profil seçimi 20 hesabla məhdud.
+- Data-exportdan seçilmiş profilləri yükləmə sorğusu media işlərini növbəyə əlavə edir; **bu seçim öz-özlüyündə ZIP yaratmır**.
+- ZIP lazımdırsa, əsas **Profil** görünüşündə media siyahısını alıb elementləri seçin və ZIP yükləmə əməliyyatını istifadə edin. Bu, tapılmış media elementlərini ZIP64 arxivinə yığır.
 
-### WhatsApp sticker və səsli mesaj
-- Şəkil və ya GIF/video fayllarını 512×512 statik/animasiyalı WebP stickerə çevirir.
-- Statik sticker 100 KB-dan, animasiyalı sticker 500 KB-dan kiçik və 10 saniyə limitində hazırlanır.
-- Səsli video və ya audio fayllardan mono OGG/Opus səsli mesaj yaradır.
-- Sticker paketinə əlavə etmək yalnız telefonda ayrıca edilir.
+Arxiv oxuyucunun limitləri: bir JSON faylı maksimum 50 MB, seçilmiş faylların cəmi 150 MB, ümumilikdə 100.000 qeyd, maksimum 200 JSON faylı.
 
-### Vaxt aralığı və subtitrlər
-- Başlanğıc/son vaxtı ciddi `HH:MM:SS` formatında yoxlanır. URL yükləmələrində yt-dlp `--download-sections` və `--force-keyframes-at-cuts` istifadə edir.
-- Lokal fayllar MP4 və ya MP3 kimi kəsilə bilər; WhatsApp status girişi də əvvəlcədən seçilmiş aralığa kəsilə bilər.
-- Mövcud subtitrlər və avtomatik yaradılan subtitrlər ayrıca qruplaşdırılır; ayrıca SRT kimi yazıla və ya MP4-ə əlavə edilə bilər. Subtitr yoxdursa video yüklənməyə davam edir.
+## WhatsApp üçün lokal fayl hazırlığı
 
-### İnterfeys (Azərbaycan dilində)
-- **Video / Profil / Çevirici (MP3) / WhatsApp / Tarixçə / Öz hesabımın arxivi** tabları, link sahəsində avtomatik platforma + tip nişanı.
-- **Profil kartı:** Avatar, ad, açıq/gizli status nişanı, limit seçimi (`50 / 200 / hamısı`) və səhifələmə (`Daha çox yüklə`).
-- Yükləmə tarixçəsi OS-in istifadəçi data qovluğunda JSON Lines kimi saxlanır; axtarış, platforma filtri, qovluq açma, təkrar yükləmə və tarixçəni fayllara toxunmadan təmizləmə mövcuddur. Cookie faylının yolu və cookie/token məlumatı tarixçəyə yazılmır.
-- Instagram/TikTok-un rəsmi hesab data-exportundan çıxarılmış followers/following JSON fayllarını lokal brauzerdə oxuyur; siyahı axtarılır, seçilir və arxivdəki username, profil URL-i, əlaqə növü və tarix CSV/JSON kimi endirilir. Seçilən hesabların mövcud profil bölmələrini yükləmək üçün profil linkləri serverə göndərilir; gizli profil yalnız seçilmiş sessiyanın real giriş icazəsi olduqda və statusu məlum olduqda işləyir. CSV/JSON ixracı brauzerdə baş verir. ZIP-i əvvəlcə öz cihazında açmaq lazımdır. Limit: hər JSON 50 MB, cəmi 150 MB, 100.000 qeyd və bir dəfəyə maksimum 20 profil.
-- Tünd/Açıq tema, `320px+` responsiv dizayn, klaviatura ilə istifadə, yüklənməyən thumbnail-lər üçün placeholder.
+WhatsApp rejimi yalnız lokal fayl hazırlayır. Hesaba qoşulma, mesajlaşma, avtomatik paylaşma və qeyri-rəsmi WhatsApp kitabxanaları yoxdur. Limitlər [web/config/whatsapp.json](web/config/whatsapp.json) faylında saxlanır.
 
----
+### Status videosu
 
-## 🔌 API ucları
+- Lokal video 1080×1920 (9:16) ölçüyə uyğunlaşdırılır: bulanıq fon, qara haşiyə və ya mərkəzdən kəsmə.
+- Hissə müddəti UI-dan 5–90 saniyə seçilir; standart yuxarı limit 90 saniyədir.
+- Fayllar `part_01.mp4`, `part_02.mp4` və s. adlanır. MP4/H.264/AAC, yuv420p və `+faststart` formatında hazırlanır.
+- Hissələr ardıcıl vaxt aralıqlarından hazırlanır. Hər hissə 16 MB-dan kiçik olmalıdır; ölçüyə sığmadıqda tətbiq sıxmanı yenidən sınayır, yenə alınmasa aydın xəta verir. Daha qısa hissə müddəti seçin.
 
-| Metod & Ünvan | Təsvir |
+### Sticker və səs
+
+- Şəkil → 512×512 statik WebP; maksimum ölçü 100 KB.
+- Qısa video/GIF → 512×512 animasiyalı WebP; 10 saniyəyədək və 500 KB-dək. WebP encoder (`libwebp`) yoxdursa `/api/health` nəticəsində görünür.
+- Audio və ya səsli video → mono OGG/Opus səsli mesaj faylı. Audio axını yoxdursa xəta qaytarılır.
+- Sticker önizləməsi UI-da görünür. WhatsApp sticker paketinə əlavə etmək telefonda ayrıca edilir.
+
+Bəzi çevirmələr vaxt apara bilər; eyni anda maksimum iki çevirmə aparılır. Lokal media `ffprobe` ilə yoxlanır. Upload-ların maksimum ölçüsü 500 MB-dır.
+
+## Digər web imkanları
+
+- **Video və profil:** platformaya uyğun media siyahısı, axtarış, element seçimi, səhifələmə və yükləmə növbəsi.
+- **Yükləmə növbəsi:** proqres, sürət, qalan vaxt, pause/resume/cancel və uğursuz işlərə təkrar cəhd.
+- **ZIP64:** seçilmiş yükləmələri arxiv kimi hazırlamaq və endirmək; uğursuz elementlər ayrılıqda görünür.
+- **MP3:** onlayn mənbədən audio çıxarışı və lokal audio/video faylını MP3-ə çevirmə.
+- **Vaxt aralığı:** URL yükləmələrində başlanğıc/son vaxtı; lokal fayllarda MP4 və ya MP3 hissəsi.
+- **Subtitrlər:** əl ilə yaradılmış və avtomatik subtitr dilləri ayrıca göstərilir; SRT kimi saxlamaq və ya videoya əlavə etmək mümkündür. Subtitr tapılmırsa video yükləməsi davam edə bilər.
+- **Yükləmə tarixçəsi:** istifadəçi data qovluğunda JSON Lines; axtarış, platforma filtri, qovluğu açmaq, təkrar cəhd və tarixçə qeydlərini media fayllarını silmədən təmizləmək.
+- **Lokal çevirmə upload limiti:** maksimum 500 MB; faylın tipi təkcə uzantıya görə deyil, `ffprobe`-la yoxlanır.
+- **UI:** Azərbaycan dili, tünd/açıq tema, responsiv tərtibat və keyboard ilə istifadə.
+
+## API
+
+API lokal web UI tərəfindən istifadə olunur. POST sorğularına mövcud `Host`/`Origin` yoxlamaları tətbiq edilir.
+
+| Metod və yol | Təyinat |
 |---|---|
-| `GET /api/health` | `yt-dlp`, `gallery-dl`, `ffmpeg`, `ffprobe`, `libwebp` və `cookiesEnabled` statusu |
-| `GET /api/events` | Canlı SSE axını (`snapshot`, `job`, `stats`, `batch`, `queue_paused`) |
-| `POST /api/info` | URL-i yoxlayır və `{ platform, type, profile, entries }` qaytarır |
-| `POST /api/profile/list` | `{ url, section: "posts"\|"highlights"\|"reposts"\|"avatar", cursor, limit }` |
-| `POST /api/subtitles` | Media üçün manual və avtomatik subtitr dillərini qaytarır |
-| `POST /api/jobs` | İşləri növbəyə əlavə edir (`platform`, `zip` dəstəyi ilə) |
-| `POST /api/convert` | `multipart/form-data` lokal faylı axınla MP3-ə çevirir |
-| `POST /api/cut` | Lokal media faylını seçilmiş vaxt aralığında MP4/MP3-ə kəsir |
-| `POST /api/whatsapp/status`, `/sticker`, `/voice` | Lokal WhatsApp status, sticker və audio faylları hazırlayır |
-| `GET /api/history?q=...&platform=...` | Yükləmə tarixçəsini axtarır və platformaya görə süzür |
-| `POST /api/history/:id/retry`, `/api/history/clear` | Tarixçə elementini təkrar yükləyir və ya tarixçə qeydlərini təmizləyir |
-| `GET /api/batches/:id/file` | Hazır ZIP64 arxivini endirir |
-| `POST /api/batches/:id/retry` | ZIP paketindəki uğursuz elementləri təkrar cəhd edir |
+| `GET /api/health` | Alətlərin, `libwebp` və cookie xüsusiyyətinin statusu |
+| `GET /api/events` | Serverdən canlı SSE job/batch yeniləmələri |
+| `GET /api/jobs` | Job və batch vəziyyəti |
+| `POST /api/info` | URL media məlumatları |
+| `POST /api/profile/list` | Profilin `posts`, `highlights`, `reposts` və ya `avatar` siyahısı |
+| `POST /api/subtitles` | Manual və avtomatik subtitr dilləri |
+| `POST /api/jobs` | Media işlərini növbəyə əlavə etmək; `zip` seçimi mövcuddur |
+| `POST /api/convert` | Lokal upload-dan MP3 hazırlamaq |
+| `POST /api/cut` | Lokal media-nı vaxt aralığına görə kəsmək |
+| `POST /api/whatsapp/status` | Lokal videonu WhatsApp statusu üçün hazırlamaq |
+| `POST /api/whatsapp/sticker` | Lokal WebP sticker hazırlamaq |
+| `POST /api/whatsapp/voice` | Lokal OGG/Opus faylı hazırlamaq |
+| `GET /api/history` | Tarixçəni axtarmaq və platformaya görə süzmək |
+| `POST /api/history/clear` | Tarixçə qeydlərini təmizləmək |
+| `POST /api/history/:id/retry` | Tarixçə işini növbəyə yenidən əlavə etmək |
+| `GET /api/batches/:id/file` | Hazır ZIP64 faylını endirmək |
+| `POST /api/batches/:id/retry` | Batch-də uğursuz işləri yenidən sınamaq |
 
----
+## Məxfilik və təhlükəsizlik qeydləri
 
-## 📋 Tələblər
+- Server loopback (`127.0.0.1`) ünvanında işləyir; `Host`/`Origin` yoxlamaları DNS rebinding və CSRF riskini azaltmaq üçün istifadə olunur.
+- URL-lər platformaya görə allowlist ilə yoxlanır; istifadəçi tərəfindən verilən URL shell əmri kimi işlədilmir.
+- Media alətləri `spawn` və `shell: false` ilə başladılır.
+- Cookie funksiyaları yalnız loopback bind ünvanında aktivdir. Serveri şəbəkəyə açmaq onu çoxistifadəçili və ya qorunan servis etmir.
+- Media fayllarının tarixçəsinə cookie yolu, cookie və ya token məlumatı yazılmır.
+- Lokal çevirmə girişləri serverə fayl kimi yüklənir; faylın media axınları `ffprobe` ilə yoxlanır.
+- Lokal çevirmə upload-ları axınla yazılır və 500 MB limitinə tabedir.
+- Server WhatsApp hesabına bağlanmır və media-nı avtomatik paylaşmır.
+- Yalnız hüququnuz olan və ya yükləməyə icazə aldığınız məzmunu istifadə edin; platformaların şərtlərinə və müəllif hüquqlarına əməl edin.
 
-| Alət | v5.1.0 Web | v3.0 Desktop | Qeyd |
-|---|---|---|---|
-| **Node.js 18+** | Lazımdır | Xeyr | Daxili `node:http`, `node:test`, `node:child_process`, `fs.statfsSync` |
-| **`yt-dlp`** | Lazımdır | Avtomatik endirilir | Video/Playlist/Reel/MP3 üçün (`web/bin/yt-dlp` və ya sistem) |
-| **`gallery-dl`** | Lazımdır | Xeyr | DP, Highlights, Repostlar və foto karusellər üçün (`pip3 install -U gallery-dl`) |
-| **`ffmpeg`** | Lazımdır | Lazımdır | `1080p+` birləşdirmə və MP3/WAV çevirmə |
-| **`ffprobe`** | Lazımdır | Xeyr | Media metadatası və çevrilmiş faylların yoxlanması |
-| **Python 3.10+ / Tkinter** | Xeyr | Lazımdır | Yalnız `full_youtube_playlist_installer.py` üçün |
+## Testlər və yoxlama statusu
 
----
-
-## 🔒 Təhlükəsizlik
-
-- **CSRF & DNS rebinding qoruması:** `Host` yalnız `127.0.0.1:PORT` / `localhost:PORT`, yad `Origin` → `403`, `POST` sorğularında `Content-Type: application/json` məcburi (`/api/convert` istisna).
-- **Komanda və şablon təhlükəsizliyi:** `spawn(..., { shell: false })`, URL-dən əvvəl `--`, `-o` şablonunda `%` → `%%` escape, Windows qadağan adlarının (`CON`, `NUL`, `COM1` və s.) bloklanması.
-- **SSRF qoruması:** Hər platforma üçün dəqiq `https://` host allowlist-i, URL-də login/parol qadağası, `vm.tiktok.com` / `vt.tiktok.com` qısa linklərində yönləndirmədən sonra son ünvanın yenidən yoxlanması.
-- **Paralel iş izolyasiyası:** Hər iş üçün ayrıca `.job-<id>` müvəqqəti qovluğu və `--print after_move:__FINAL_FILE__:%(filepath)s`.
-- **XSS qoruması:** Bütün dinamik mətnlər DOM-a yalnız `textContent` ilə yazılır.
-
----
-
-## 🧪 Alət və funksiya sınaq statusu
-
-| Funksiya | Vəziyyət | Qeyd |
-|---|---|---|
-| Node.js unit və inteqrasiya testləri (`cd web && npm test`) | **58 test** | Tam test üçün `ffmpeg` və `unzip` tələb olunur; CI Ubuntu/Windows-da bu alətləri quraşdırır |
-| JSONL yükləmə tarixçəsi | **İşləyir** | Axtarış/platforma filtri, yenidən yükləmə, qovluq açma və qeydləri silib media fayllarını saxlama test olunub |
-| Öz hesabının Instagram/TikTok data-export siyahısı və seçilmiş profil yükləmə | **İşləyir** | Followers/following JSON-u brauzerdə parse və CSV/JSON ixrac; seçilmiş profillərə yükləmə sorğusu verilir, gizli profildə platformanın sessiya icazəsi və məlum statusu tələb olunur |
-| Python desktop testləri | **İşləyir (5/5)** | `python3 -m unittest discover -s tests -v` |
-| `yt-dlp` TikTok profil siyahısı (`--simulate`) | **İşləyir** | `yt-dlp 2026.12.12` ilə sınanıb (`tiktok:effect/sound/tag` upstream broken) |
-| `gallery-dl` TikTok DP & repostlar (`--simulate`) | **İşləyir** | `gallery-dl 1.32.23` ilə sınanıb |
-| TikTok məxfilik statusu sahəsi (canlı cavab) | **Sınanmayıb** | Bu mühitdə `yt-dlp` / `gallery-dl` yoxdur; status naməlumdursa qoruma yükləməni dayandırır |
-| Lokal MP4 → MP3 (`ffmpeg 6.1.1`) | **İşləyir** | Səsli video çevirməsi və səssiz videoda aydın xəta sınanıb |
-| Axınlı ZIP64 ixracı (`unzip -t`) | **İşləyir** | Standart və ZIP64 rejimində `unzip -t` keçib |
-| WhatsApp 3 dəqiqəlik status bölmə/sıxma | **İşləyir** | Lavfi test videosu ilə 1080×1920, iki hissə, ≤90 s və <16 MB `ffprobe` yoxlanıb |
-| WhatsApp statik/animasiyalı sticker və OGG/Opus səs | **İşləyir** | Lavfi test şəkil/video və səs media ilə 512×512 və mono Opus testləri keçib |
-| URL/local kəsmə və subtitr flag/parsing | **İşləyir** | Şəbəkəsiz timecode/yt-dlp flag testləri və lavfi lokal MP4/MP3 kəsmə sınağı keçib; canlı subtitr dilləri ayrıca yoxlanmayıb |
-| YouTube canlı yükləmə (VM IP-dən) | **Sınanmayıb** | Bulud IP-də bot yoxlaması (`--cookies` tələb edir) |
-| Instagram canlı yükləmə / Highlights / Reposts | **Sınanmayıb** | `gallery-dl 1.32.23` extractor-ları mövcuddur; canlı sınaq üçün istifadəçi cookie-si tələb olunur |
+Node.js web testləri:
 
 ```bash
-# v5.1.0 Web testləri (54 test; ffmpeg və unzip tələb olunur)
-cd web && npm test
-
-# v3.0 Desktop testləri (5/5)
-python3 -m unittest discover -s tests -v
+cd web
+npm test
 ```
 
----
+Hazırkı web test suite 58 Node.js testindən ibarətdir. Media çevirmə testləri üçün `ffmpeg`, bəzi ZIP testləri üçün `unzip` lazımdır.
 
-## 📁 Layihə strukturu
+Python Desktop testləri (Desktop versiyası ayrı saxlanılır):
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+CI workflow Node.js 18/20/22 və Ubuntu/Windows kombinasiyalarının hər birində web və Python testlərini işə salır. Workflow faylına [.github/workflows/ci.yml](.github/workflows/ci.yml) ünvanından baxın.
+
+### Platformalarda canlı sınaq statusu
+
+- Instagram login, gizli profil mediası, Highlights və repostlar: bu checkout-da canlı hesabla sınaqdan keçirilməyib.
+- TikTok login, gizli profil və cavabdakı real məxfilik statusu sahəsi: bu checkout-da canlı hesabla sınaqdan keçirilməyib.
+- TikTok Highlights və Instagram profilində bütün Stories-lərin siyahılanması/yüklənməsi funksiyası yoxdur.
+- Lokal fixture, `ffmpeg` lavfi media və mock API testləri tətbiqin kod davranışını yoxlayır; platformanın canlı extractor-ının işlədiyini təsdiqləmir.
+
+## Layihə strukturu
 
 ```text
 Ultra-Media-Downloader/
-├── setup.sh / start.sh                  # Linux & macOS setup və başlatma
-├── setup.bat / start.bat                # Windows setup və başlatma
-├── Dockerfile / docker-compose.yml      # Lokal Docker işə salma
-├── web/                                 # v5.1.0 Web (Node.js + HTML/CSS/JS)
-│   ├── server.js                        # HTTP, CSRF/Host guard, SSE, API ucları
+├── setup.sh / start.sh
+├── setup.bat / start.bat
+├── web/
+│   ├── server.js
+│   ├── config/whatsapp.json
 │   ├── lib/
-│   │   ├── core.js                      # YouTube validator, şablon escape, parser
-│   │   ├── jobs.js                      # Paralel növbə, backoff, ZIP batch, Windows pauza
-│   │   ├── zip.js                       # Dependency-siz axınlı ZIP64 yazıcısı
-│   │   ├── converter.js                 # Axınlı multipart yükləmə & ffmpeg MP3
+│   │   ├── core.js
+│   │   ├── jobs.js
+│   │   ├── history.js
+│   │   ├── whatsapp.js
+│   │   ├── converter.js
+│   │   ├── zip.js
 │   │   └── providers/
-│   │       ├── common.js                # spawnCollect, SSRF short-url, cookie, disk yoxlaması
-│   │       ├── youtube.js               # YouTube provider
-│   │       ├── tiktok.js                # TikTok provider
-│   │       ├── instagram.js             # Instagram provider
-│   │       └── index.js                 # Provider registry
 │   ├── public/
-│   │   ├── index.html                   # Video / Profil / Çevirici / WhatsApp / Arxiv UI
-│   │   ├── styles.css                   # Tünd/Açıq tema, 320px+ responsiv stillər
-│   │   ├── app.js                       # SSE client, textContent-only DOM
-│   │   └── account-export.js            # Lokal Instagram/TikTok arxiv parser və ixrac
-│   └── test/                            # 53 unit & inteqrasiya testi
-├── full_youtube_playlist_installer.py   # v3.0 Desktop (Python + Tkinter)
-├── core.py                              # Python yükləmə məntiqi
-└── tests/test_core.py                   # Python testlər
+│   │   ├── index.html
+│   │   ├── app.js
+│   │   └── account-export.js
+│   └── test/
+├── full_youtube_playlist_installer.py
+├── core.py
+└── tests/
 ```
 
----
+Python/Tkinter Desktop versionu ayrıca legacy versiyadır; bu README yenilənməsi Desktop koduna dəyişiklik etmir.
 
-## ⚠️ Məsuliyyət qeydi
+## İstifadə qaydaları
 
-Yalnız öz məzmununuzu və ya yükləməyə icazəniz olan məzmunu yükləyin. Repostlar başqa müəlliflərə aiddir — platformaların xidmət şərtlərinə və müəllif hüquqlarına əməl edin. Cookie fayllarını (`cookies.txt`) heç vaxt paylaşmayın və git-ə əlavə etməyin.
+Yükləmə hüququnuz olan media ilə istifadə edin. Başqasının məzmununu yükləmək, saxlamaq və paylaşmaq üçün həmin şəxsin və platformanın icazəsi lazım ola bilər. Cookie fayllarını məxfi saxlayın.
